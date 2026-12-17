@@ -296,7 +296,7 @@ async function loadStatusTab() {
   const cards = [
     ["Python", sys.python_version || "—"],
     ["Gerador", sys.gerador || "—"],
-    ["Gerador pronto", sys.local ? (sys.local.pronto ? `sim (${sys.local.placa}, ${sys.local.memoria_gb} GB)` : sys.local.mensagem) : "—"],
+    ["Gerador pronto", sys.local ? (sys.local.pronto ? (sys.local.placa ? `sim (${sys.local.placa}, ${sys.local.memoria_gb} GB)` : "sim, no processador (mais devagar)") : sys.local.mensagem) : "—"],
     ["Servidor", "local (127.0.0.1:5000)"],
     ["Fila", status.busy ? "ocupada" : "livre"],
     ["Último trabalho", job ? `${job.kind}: ${job.label}` : "nenhum"],

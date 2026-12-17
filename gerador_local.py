@@ -1,6 +1,6 @@
 """Gerador de imagens no próprio computador: Stable Diffusion XL base 1.0 + SDXL-Lightning (8 passos).
 
-Sem API, sem chave e sem limite: roda na placa NVIDIA. Os modelos ficam em `modelos/` (fora do git), baixados por
+Sem API, sem chave e sem limite: roda na placa NVIDIA ou, sem ela, no processador (mais devagar). Os modelos ficam em `modelos/` (fora do git), baixados por
 `instalar-gerador-local.bat` (que roda `baixar_modelos.py`). Licenças: SDXL base 1.0 (CreativeML Open RAIL++-M) e
 SDXL-Lightning (openrail++) e a LoRA ColoringBook.Redmond V2 (CreativeML OpenRAIL-M), todas permitem vender as imagens.
 """
@@ -32,7 +32,8 @@ PESO_LORA = 0.9
 LARGURA, ALTURA = 896, 1152  # retrato mais próximo de 8,5 x 11 que o SDXL faz bem
 
 MSG_SEM_BIBLIOTECAS = "Bibliotecas do gerador local não instaladas: dê dois cliques em instalar-gerador-local.bat."
-MSG_SEM_PLACA = "Placa NVIDIA não encontrada: o gerador local precisa de uma placa NVIDIA com CUDA."
+MSG_PROCESSADOR = ("Sem placa NVIDIA: gerando no processador do computador (cada página leva alguns minutos; "
+                   "um livro de 30 páginas pode levar uma ou duas horas).")
 MSG_SEM_MODELOS = "Modelos não baixados: dê dois cliques em instalar-gerador-local.bat."
 
 
@@ -81,7 +82,9 @@ def _info_da_placa() -> tuple[Optional[str], Optional[float]]:
 
 
 def situacao() -> dict:
-    """Se o gerador local está pronto e, se não, o motivo, na ordem: bibliotecas, placa, modelos. Não importa torch."""
+    """Se o gerador local está pronto e, se não, o motivo, na ordem: bibliotecas, modelos. Não importa torch.
+
+    Com placa NVIDIA gera na placa; sem ela, gera no processador (mais devagar, mesmo resultado)."""
     preparar_ambiente()
     s = {"bibliotecas": False, "placa": None, "memoria_gb": None, "modelos": False, "pronto": False, "mensagem": None}
     s["modelos"] = (PASTA_MODELOS / "PRONTO").exists()
@@ -90,29 +93,42 @@ def situacao() -> dict:
         return s
     s["bibliotecas"] = True
     s["placa"], s["memoria_gb"] = _info_da_placa()
-    if s["placa"] is None:
-        s["mensagem"] = MSG_SEM_PLACA
-    elif not s["modelos"]:
+    s["modo"] = "placa" if s["placa"] else "processador"
+    if not s["modelos"]:
         s["mensagem"] = MSG_SEM_MODELOS
     else:
         s["pronto"] = True
+        if s["placa"] is None:
+            s["mensagem"] = MSG_PROCESSADOR
     return s
 
 
+def _dispositivo(placa: Optional[str]) -> tuple[str, str]:
+    """Onde e com que precisão rodar: fp16 na placa NVIDIA; fp32 no processador (fp16 no processador sai preto)."""
+    return ("cuda", "float16") if placa else ("cpu", "float32")
+
+
 def _carregar_pipeline() -> Any:
-    """Monta o pipeline SDXL com o UNet do Lightning, em fp16 na placa, só com arquivos já baixados."""
+    """Monta o pipeline SDXL com o UNet do Lightning (na placa em fp16, ou no processador em fp32), só com arquivos já
+    baixados. Sem placa é a mesma ideia do FastSD CPU: um modelo destilado de poucos passos rodando no processador."""
     preparar_ambiente()
     import torch
     from diffusers import EulerDiscreteScheduler, StableDiffusionXLPipeline, UNet2DConditionModel
     from huggingface_hub import hf_hub_download
     from safetensors.torch import load_file
 
+    dispositivo, precisao = _dispositivo(_info_da_placa()[0])
+    tipo = getattr(torch, precisao)
+    if dispositivo == "cpu":
+        logger.info("  Sem placa NVIDIA: gerando no processador (mais devagar)")
+        torch.set_num_threads(max(1, os.cpu_count() or 1))
     config = UNet2DConditionModel.load_config(MODELO_BASE, subfolder="unet", local_files_only=True)
-    unet = UNet2DConditionModel.from_config(config).to("cuda", torch.float16)
-    unet.load_state_dict(load_file(hf_hub_download(REPO_LIGHTNING, ARQUIVO_UNET, local_files_only=True), device="cuda"))
+    unet = UNet2DConditionModel.from_config(config).to(dispositivo, tipo)
+    pesos = load_file(hf_hub_download(REPO_LIGHTNING, ARQUIVO_UNET, local_files_only=True), device=dispositivo)
+    unet.load_state_dict({k: v.to(tipo) for k, v in pesos.items()})
     pipe = StableDiffusionXLPipeline.from_pretrained(
-        MODELO_BASE, unet=unet, torch_dtype=torch.float16, variant="fp16", local_files_only=True,
-    ).to("cuda")
+        MODELO_BASE, unet=unet, torch_dtype=tipo, variant="fp16", local_files_only=True,
+    ).to(dispositivo)
     pipe.scheduler = EulerDiscreteScheduler.from_config(pipe.scheduler.config, timestep_spacing="trailing")
     pipe.set_progress_bar_config(disable=True)
     _aplicar_lora(pipe)
@@ -170,7 +186,7 @@ class GeradorLocal:
                 s = situacao()
                 if not s["pronto"]:
                     raise ErroGeradorLocal(s["mensagem"])
-                logger.info("  Carregando o gerador local (SDXL + Lightning) na placa...")
+                logger.info("  Carregando o gerador local (SDXL + Lightning)...")
                 self._pipe = _carregar_pipeline()
             else:
                 self._pipe = self._carregar()

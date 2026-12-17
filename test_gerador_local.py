@@ -127,13 +127,20 @@ def test_sem_marca_pronto_nao_carrega(monkeypatch, tmp_path):
     assert carregou == []
 
 
-def test_sem_placa_mensagem(monkeypatch, tmp_path):
+def test_sem_placa_gera_no_processador(monkeypatch, tmp_path):
+    # sem NVIDIA o gerador continua pronto: roda no processador (como o FastSD CPU), só que mais devagar
     monkeypatch.setattr(gl, "PASTA_MODELOS", tmp_path)
     (tmp_path / "PRONTO").write_text("ok", encoding="utf-8")
     monkeypatch.setattr(gl, "_bibliotecas_instaladas", lambda: True)
     monkeypatch.setattr(gl, "_info_da_placa", lambda: (None, None))
     s = gl.situacao()
-    assert s["placa"] is None and s["pronto"] is False and s["mensagem"] == gl.MSG_SEM_PLACA
+    assert s["placa"] is None and s["pronto"] is True and s["modo"] == "processador"
+    assert s["mensagem"] == gl.MSG_PROCESSADOR
+
+
+def test_dispositivo_placa_ou_processador():
+    assert gl._dispositivo("NVIDIA GeForce RTX 3060") == ("cuda", "float16")
+    assert gl._dispositivo(None) == ("cpu", "float32")  # meia precisão no processador sai preta ou lenta
 
 
 def test_tudo_pronto(monkeypatch, tmp_path):
@@ -143,7 +150,7 @@ def test_tudo_pronto(monkeypatch, tmp_path):
     monkeypatch.setattr(gl, "_info_da_placa", lambda: ("NVIDIA GeForce RTX 3060", 12.0))
     s = gl.situacao()
     assert s == {"bibliotecas": True, "placa": "NVIDIA GeForce RTX 3060", "memoria_gb": 12.0,
-                 "modelos": True, "pronto": True, "mensagem": None}
+                 "modelos": True, "pronto": True, "mensagem": None, "modo": "placa"}
 
 
 def test_hf_home_aponta_para_modelos(monkeypatch):

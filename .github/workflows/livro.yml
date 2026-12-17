@@ -21,7 +21,7 @@ permissions:
   contents: write
 
 env:
-  CHAVE_MODELOS: modelos-sdxl-lightning8-coloringbookv2-v1
+  CHAVE_MODELOS: modelos-sdxl-lightning8-coloringbookv2-v2
   PYTHONUTF8: "1"
 
 jobs:

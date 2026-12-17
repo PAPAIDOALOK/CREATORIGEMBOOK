@@ -17,6 +17,7 @@ def test_baixar_modelos_so_marca_pronto_no_fim(monkeypatch, tmp_path):
     assert chamadas[2] == ("unet", gl.REPO_LORA, gl.ARQUIVO_LORA)  # estilo livro de colorir
     padroes = chamadas[0][2]
     assert "vae/diffusion_pytorch_model.fp16.safetensors" in padroes
+    assert "vae_1_0/diffusion_pytorch_model.fp16.safetensors" in padroes  # o diffusers novo exige
     assert not any(p.startswith("unet/diffusion") for p in padroes)  # o UNet vem do Lightning
 
 

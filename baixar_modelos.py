@@ -20,6 +20,10 @@ PADROES_BASE = [
     "unet/config.json",
     "vae/config.json",
     "vae/diffusion_pytorch_model.fp16.safetensors",
+    # o diffusers novo confere se a cópia do repositório está completa e exige também esta pasta (~160 MB),
+    # mesmo sem usá-la; sem ela o gerador não carrega ("snapshot is incomplete")
+    "vae_1_0/config.json",
+    "vae_1_0/diffusion_pytorch_model.fp16.safetensors",
 ]
 
 

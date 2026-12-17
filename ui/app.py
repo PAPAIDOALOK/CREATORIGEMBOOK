@@ -46,7 +46,11 @@ def create_app(output_dir: str | Path | None = None, run_cmd=None) -> Flask:
             return None
         if name not in set(os.listdir(output)):
             return None
-        path = output / name
+        path = (output / name).resolve()
+        # defense in depth: a symlink/junction planted inside output/ must not
+        # point the gallery outside of it
+        if not path.is_relative_to(output.resolve()):
+            return None
         return path if path.is_dir() else None
 
     @app.get("/")
@@ -92,7 +96,7 @@ def create_app(output_dir: str | Path | None = None, run_cmd=None) -> Flask:
             "--force-lineart",
             "--lineart-method", method,
             "--pdf",
-            "--output", "output",
+            "--output", app.config["OUTPUT_DIR"],
         ]
         if title:
             argv += ["--title", title]
@@ -139,9 +143,11 @@ def create_app(output_dir: str | Path | None = None, run_cmd=None) -> Flask:
                 title = entry.name
                 if has_meta:
                     try:
-                        title = jsonlib.loads(
+                        meta = jsonlib.loads(
                             (entry / "metadata.json").read_text(encoding="utf-8")
-                        ).get("title") or title
+                        )
+                        if isinstance(meta, dict):
+                            title = meta.get("title") or title
                     except (jsonlib.JSONDecodeError, OSError):
                         pass
                 books.append(

@@ -15,14 +15,28 @@ GEN_BODY = {"theme": "mandalas", "pages": 2, "title": "", "lineart_method": "enh
 
 @pytest.fixture
 def books_app(tmp_path):
-    book = tmp_path / "Livelo_Test_20260101_000000"
+    output = tmp_path / "output"
+    book = output / "Livelo_Test_20260101_000000"
     (book / "images").mkdir(parents=True)
     (book / "images" / "page_001.png").write_bytes(b"\x89PNG fake")
     (book / "Livelo_Test.pdf").write_bytes(b"%PDF-1.4 fake")
     (book / "metadata.json").write_text(
         jsonlib.dumps({"title": "Livelo Test"}), encoding="utf-8"
     )
-    return create_app(output_dir=tmp_path)
+    # sibling secret OUTSIDE output/ — must never be served by any URL
+    (tmp_path / "FORA_do_output.pdf").write_bytes(b"%PDF-FORA secret")
+    return create_app(output_dir=output)
+
+
+@pytest.fixture
+def corrupt_app(tmp_path):
+    output = tmp_path / "output"
+    book = output / "Corrompido_20260101_000000"
+    (book / "images").mkdir(parents=True)
+    (book / "images" / "page_001.png").write_bytes(b"\x89PNG fake")
+    (book / "Corrompido.pdf").write_bytes(b"%PDF-1.4 fake")
+    (book / "metadata.json").write_text("[]", encoding="utf-8")  # valid JSON, not an object
+    return create_app(output_dir=output)
 
 
 def poll_done(client, timeout=5.0):
@@ -150,10 +164,26 @@ def test_book_pdf_serves_file(books_app):
 
 def test_book_pdf_rejects_traversal(books_app):
     client = books_app.test_client()
-    resp = client.get("/api/book/..%2F..%2Fetc/pdf")
-    assert resp.status_code == 404
-    resp_abs = client.get("/api/book/%2E%2E/pdf")
-    assert resp_abs.status_code == 404
+    # `%2F` dies at routing (decodes into extra segments) — kept as a regression
+    # guard, but the cases below are the ones that actually reach book_dir()
+    assert client.get("/api/book/..%2F..%2Fetc/pdf").status_code == 404
+    # without book_dir()'s listdir guard, `..` would resolve to the parent dir
+    # and serve the sibling secret planted outside output/
+    for name in ("%2E%2E", "..%5C", "%2E%2E%5C%2E%2E", "%2E%2E%2F"):
+        resp = client.get(f"/api/book/{name}/pdf", follow_redirects=True)
+        assert resp.status_code == 404, name
+        assert b"%PDF-FORA" not in resp.data, name
+        assert b"%PDF-1.4" not in resp.data, name
+
+
+def test_books_survives_corrupt_metadata(corrupt_app):
+    client = corrupt_app.test_client()
+    resp = client.get("/api/books")
+    assert resp.status_code == 200
+    books = resp.get_json()
+    assert len(books) == 1
+    assert books[0]["name"] == "Corrompido_20260101_000000"
+    assert books[0]["has_pdf"] is True
 
 
 def test_open_folder_rejects_unknown(books_app):

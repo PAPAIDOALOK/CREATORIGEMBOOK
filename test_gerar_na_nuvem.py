@@ -1,0 +1,49 @@
+"""Divisão do livro em partes para o GitHub Actions e montagem do PDF, sem placa e sem rede."""
+import io
+import json
+
+import cv2
+import numpy as np
+import pytest
+
+import gerar_na_nuvem as nv
+import test_lineart_qualidade as tq
+
+
+def test_partes_cobrem_todas_as_paginas_sem_repetir():
+    assert nv.partes(30, 2) == list(range(15))
+    vistas = [i for p in nv.partes(7, 3) for i in nv.paginas_da_parte(7, p, 3)]
+    assert vistas == list(range(7))
+
+
+def test_pedido_da_pagina_e_sempre_o_mesmo():
+    prompts, var = ["a", "b"], ["", ", x", ", y"]
+    assert nv.pedido_da_pagina(prompts, var, 4) == nv.pedido_da_pagina(prompts, var, 4) == "a, x"
+
+
+class GeradorFalso:
+    def __init__(self):
+        self.sementes = []
+        from coloring_book_generator import ColoringBookGenerator
+        self._real = ColoringBookGenerator(force_lineart=True)
+
+    def generate_image_local(self, prompt, semente=None):
+        self.sementes.append(semente)
+        return tq.desenho_de_teste(lado=512)
+
+    def _post_process_image(self, dados):
+        return self._real.convert_to_coloring_page(dados)
+
+
+def test_gerar_parte_e_montar_pdf(tmp_path):
+    falso = GeradorFalso()
+    for parte in nv.partes(3, 2):
+        nv.gerar("cute_heroes", 3, parte, 2, tmp_path / "partes" / f"p{parte}", gerador=falso)
+    assert falso.sementes == [nv.SEMENTE_BASE + i for i in range(3)]
+    pdf = nv.montar("cute_heroes", "Teste Nuvem", tmp_path / "partes", tmp_path / "livro")
+    assert pdf.exists() and pdf.stat().st_size > 1000
+    meta = json.loads((tmp_path / "livro" / "metadata.json").read_text(encoding="utf-8"))
+    assert meta["generated"] == 3 and [p["pagina"] for p in meta["pages_data"]] == [1, 2, 3]
+    assert len(list((tmp_path / "livro" / "brutas").glob("bruta_*.png"))) == 3
+    pagina = cv2.imread(str(tmp_path / "livro" / "images" / "page_001.png"), cv2.IMREAD_GRAYSCALE)
+    assert pagina.shape == (3300, 2550) and set(np.unique(pagina)) <= {0, 255}

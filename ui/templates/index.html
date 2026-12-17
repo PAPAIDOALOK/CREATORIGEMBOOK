@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CREATORIGEMBOOK</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <h1>CREATORIGEMBOOK</h1>
+    <span id="sys-status" class="pill">verificando…</span>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-tab="gerar" type="button">Gerar</button>
+    <button class="tab" data-tab="galeria" type="button">Galeria</button>
+    <button class="tab" data-tab="testes" type="button">Testes</button>
+    <button class="tab" data-tab="status" type="button">Status</button>
+  </nav>
+
+  <main>
+    <!-- GERAR -->
+    <section id="tab-gerar" class="panel active">
+      <form id="gen-form">
+        <label>Tema
+          <select id="gen-theme" name="theme"></select>
+        </label>
+        <label>Título
+          <input id="gen-title" name="title" type="text" placeholder="(padrão do gerador)">
+        </label>
+        <label>Páginas
+          <input id="gen-pages" name="pages" type="number" min="1" max="100" value="30">
+        </label>
+        <label>Arte de linha
+          <select id="gen-method" name="lineart_method"></select>
+        </label>
+        <button id="gen-submit" class="primary" type="submit">▶ GERAR</button>
+      </form>
+
+      <div id="gen-progress" class="progress hidden">
+        <div class="bar"><div id="gen-bar" class="bar-fill" style="width:0%"></div></div>
+        <div id="gen-label" class="muted">iniciando…</div>
+      </div>
+      <pre id="gen-log" class="log hidden"></pre>
+    </section>
+
+    <!-- GALERIA -->
+    <section id="tab-galeria" class="panel">
+      <div class="row">
+        <button id="gallery-reload" type="button">↻ Recarregar</button>
+      </div>
+      <div id="gallery-grid" class="grid">
+        <p class="muted">Carregando…</p>
+      </div>
+    </section>
+
+    <!-- TESTES -->
+    <section id="tab-testes" class="panel">
+      <div class="row">
+        <button class="test-btn" data-suite="qa" type="button">▶ QA (quality assurance)</button>
+        <button class="test-btn" data-suite="coverage" type="button">▶ Coverage (expanded)</button>
+        <button class="test-btn" data-suite="lineart" type="button">▶ Lineart (--quick)</button>
+      </div>
+      <div id="test-progress" class="progress hidden">
+        <div class="bar"><div class="bar-fill indeterminate"></div></div>
+        <div id="test-label" class="muted"></div>
+      </div>
+      <pre id="test-log" class="log hidden"></pre>
+    </section>
+
+    <!-- STATUS -->
+    <section id="tab-status" class="panel">
+      <div id="status-info" class="cards"></div>
+      <h2>Log do sistema</h2>
+      <pre id="status-log" class="log"></pre>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -40,7 +40,7 @@ def ambiente(monkeypatch, tmp_path):
     relogio = Relogio()
     monkeypatch.setattr(cbg.time, "time", relogio.time)
     monkeypatch.setattr(cbg.time, "sleep", relogio.sleep)
-    monkeypatch.delenv("POLLINATIONS_TOKEN", raising=False)
+    monkeypatch.setenv("POLLINATIONS_TOKEN", "sk_padrao")
     monkeypatch.setattr(cbg, "ARQUIVO_CHAVE_POLLINATIONS", tmp_path / "pollinations_token.txt")
     cbg._ultimo_pedido_pollinations[0] = 0.0
     pedidos = []
@@ -61,14 +61,12 @@ def ambiente(monkeypatch, tmp_path):
     return com_respostas, pedidos, relogio, tmp_path
 
 
-def test_sem_chave_espera_o_intervalo_entre_pedidos(ambiente):
-    com_respostas, pedidos, relogio, _ = ambiente
-    gen = com_respostas(Resposta(), Resposta())
-    assert gen.generate_image_pollinations("mandala") == IMAGEM
-    assert gen.generate_image_pollinations("mandala") == IMAGEM
-    assert pedidos[1]["quando"] - pedidos[0]["quando"] >= cbg.POLLINATIONS_INTERVALO_SEM_CHAVE
-    assert pedidos[0]["url"].startswith("https://image.pollinations.ai/prompt/")
-    assert "Authorization" not in pedidos[0]["headers"]
+def test_sem_chave_nao_pede_imagem_com_marca_dagua(ambiente, monkeypatch):
+    com_respostas, pedidos, _, _ = ambiente
+    monkeypatch.delenv("POLLINATIONS_TOKEN", raising=False)
+    gen = com_respostas(Resposta())
+    assert gen.generate_image_pollinations("mandala") is None
+    assert pedidos == []
 
 
 def test_402_espera_o_retry_after_e_tenta_de_novo(ambiente):
@@ -127,8 +125,9 @@ def test_chave_no_ambiente_vai_no_cabecalho_e_nunca_na_url(ambiente, monkeypatch
     assert pedidos[1]["quando"] - pedidos[0]["quando"] < cbg.POLLINATIONS_INTERVALO_SEM_CHAVE
 
 
-def test_chave_lida_do_arquivo(ambiente):
+def test_chave_lida_do_arquivo(ambiente, monkeypatch):
     com_respostas, pedidos, _, tmp_path = ambiente
+    monkeypatch.delenv("POLLINATIONS_TOKEN", raising=False)
     (tmp_path / "pollinations_token.txt").write_text("  sk_do_arquivo \n", encoding="utf-8")
     gen = com_respostas(Resposta())
     gen.generate_image_pollinations("mandala")

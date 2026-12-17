@@ -375,6 +375,94 @@ except Exception as e:
 
 
 
+# --- Conversão para traço -------------------------------------------------------------------
+# Largura mínima do traço na página final (pixels a 300 dpi) para cada método.
+LARGURA_TRACO = {"enhanced": 11, "standard": 7, "detailed": 4}
+MARGEM_PAGINA_POL = 0.5  # área livre em volta do desenho (a KDP pede no mínimo 0,375 pol)
+
+
+def extrair_traco(img, method: str = "enhanced", target_size: tuple = (2550, 3300)):
+    """Transforma a imagem da IA em traço preto e branco, pronto para colorir.
+
+    - Usa as linhas que a IA desenhou (pixels escuros), sem procurar bordas nelas:
+      assim o contorno sai inteiro e único, e áreas pretas pequenas (pupilas) continuam cheias.
+    - Onde duas cores se encostam sem linha escura, a borda entre elas vira linha.
+    - Manchas pretas grandes viram só o contorno (para poder colorir dentro).
+    - Tira sujeira, fecha falhas pequenas, engrossa o traço até a largura do método.
+    - Encaixa o desenho na página sem esticar, com margem branca em volta.
+    Devolve uma matriz uint8 (0 = tinta, 255 = papel) do tamanho target_size.
+    """
+    import cv2
+    import numpy as np
+
+    if img.ndim == 2:
+        img = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
+    altura, largura = img.shape[:2]
+    escala_px = max(altura, largura) / 1024.0  # 1.0 para uma imagem de ~1024 px
+
+    # 1. Tinta: os pixels escuros que a IA desenhou.
+    cinza = cv2.medianBlur(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), 3)
+    otsu, _ = cv2.threshold(cinza, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    limite = min(otsu, 110)  # nunca chama de tinta uma cor média ou clara
+    tinta = (cinza < limite).astype(np.uint8)
+
+    # 2. Manchas pretas grandes: fica só uma faixa de contorno.
+    dist = cv2.distanceTransform(tinta, cv2.DIST_L2, 5)
+    grossa = max(6.0, 0.03 * max(altura, largura))
+    if (dist > grossa).any():
+        n, rot = cv2.connectedComponents(tinta)
+        maximos = np.zeros(n, np.float32)
+        np.maximum.at(maximos, rot.ravel(), dist.ravel())
+        manchas = (maximos > grossa)[rot] & (tinta > 0)
+        faixa = 3.0 * escala_px
+        tinta[manchas & (dist > faixa)] = 0
+
+    # 3. Bordas entre cores sem linha escura no meio.
+    suave = cv2.bilateralFilter(img, 9, 60, 60)
+    lab = cv2.cvtColor(suave, cv2.COLOR_BGR2LAB)
+    bordas = np.zeros(tinta.shape, np.uint8)
+    for canal in cv2.split(lab):
+        bordas |= cv2.Canny(canal, 40, 110)
+    perto_da_tinta = cv2.dilate(tinta, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
+    bordas = ((bordas > 0) & (perto_da_tinta == 0)).astype(np.uint8)
+    # a borda de uma cor lisa sai como duas linhas finas paralelas: junta numa só
+    bordas = cv2.morphologyEx(bordas, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
+    bordas = cv2.dilate(bordas, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3)))  # 1 px some ao ampliar
+
+    traco = tinta | bordas
+
+    # 4. Tira sujeira (pedacinhos soltos) e fecha falhas pequenas.
+    traco = cv2.morphologyEx(traco, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3)))
+    n, rot, stats, _ = cv2.connectedComponentsWithStats(traco, connectivity=8)
+    area_min = int(40 * escala_px * escala_px)
+    manter = np.zeros(n, bool)
+    manter[1:] = stats[1:, cv2.CC_STAT_AREA] >= area_min
+    traco = manter[rot].astype(np.uint8)
+
+    # 5. Encaixa na página sem esticar, com margem.
+    pag_l, pag_a = target_size
+    margem = int(round(MARGEM_PAGINA_POL * 300 * pag_l / 2550))
+    fator = min((pag_l - 2 * margem) / largura, (pag_a - 2 * margem) / altura)
+    novo_l, novo_a = max(1, int(round(largura * fator))), max(1, int(round(altura * fator)))
+    grande = cv2.resize(traco * 255, (novo_l, novo_a), interpolation=cv2.INTER_LINEAR)
+    grande = cv2.GaussianBlur(grande, (0, 0), max(0.8, fator * 0.5))
+    grande = (grande >= 128).astype(np.uint8)
+
+    # 6. Engrossa só as partes mais finas que a largura do método (o que já é grosso fica como está).
+    alvo = LARGURA_TRACO.get(method, LARGURA_TRACO["standard"])
+    disco = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (alvo, alvo))
+    finas = grande & (1 - cv2.morphologyEx(grande, cv2.MORPH_OPEN, disco))
+    grande = grande | cv2.dilate(finas, disco)
+    # bordas redondas, sem calombos nem serrilhado
+    grande = cv2.medianBlur(grande * 255, 5)
+    grande = (cv2.GaussianBlur(grande, (0, 0), 1.2) >= 128).astype(np.uint8)
+
+    pagina = np.full((pag_a, pag_l), 255, np.uint8)
+    x0, y0 = (pag_l - novo_l) // 2, (pag_a - novo_a) // 2
+    pagina[y0:y0 + novo_a, x0:x0 + novo_l][grande > 0] = 0
+    return pagina
+
+
 class ColoringBookGenerator:
     """Generate adult coloring book pages using AI."""
 
@@ -479,23 +567,24 @@ class ColoringBookGenerator:
         # Instead of trying to force the AI to make line art, we generate clear images
         # and convert them with our enhanced edge detection
         if self.force_lineart:
-            # Optimized for edge detection conversion: high contrast, clear shapes
-            full_prompt = f"{prompt}, high contrast illustration, clear defined edges, bold shapes, simple clean design, flat colors, cartoon style, clear outlines, no gradients, no blur, sharp edges, simple composition"
+            # A conversão aproveita as linhas pretas da imagem: pede o desenho já em traço
+            full_prompt = f"{prompt}, black and white line art, clean bold outlines, simple shapes, white background, coloring book page, no shading, no text"
         else:
             # Traditional approach for direct line art generation
             full_prompt = f"{prompt}, BOLD AND EASY coloring book style, EXTRA THICK black outlines, LARGE simple shapes, MINIMAL detail, pure black lines on white background, NO shading NO gradients NO gray tones, simple chunky shapes easy to color, thick bold lineart, cartoon style simplicity, big areas to fill with color, no intricate patterns, no fine details"
 
         chave = ler_chave_pollinations()
+        if not chave:
+            # Sem chave o Pollinations põe o logo dele na imagem (ignora nologo), e a KDP recusa página com logo.
+            logger.error("  Pollinations sem chave: as páginas sairiam com a marca d'água do Pollinations. "
+                         "Crie a chave grátis em enter.pollinations.ai e salve em pollinations_token.txt, "
+                         "ou use o gerador local (--backend local).")
+            return None
         caminho = urllib.parse.quote(full_prompt)
-        if chave:
-            # com a chave gratuita (enter.pollinations.ai): sem logo e sem a espera longa; a chave vai só no cabeçalho
-            url = f"https://gen.pollinations.ai/image/{caminho}?width={size[0]}&height={size[1]}&nologo=true&model=flux"
-            cabecalhos = {"Authorization": f"Bearer {chave}"}
-            intervalo = POLLINATIONS_INTERVALO_COM_CHAVE
-        else:
-            url = f"https://image.pollinations.ai/prompt/{caminho}?width={size[0]}&height={size[1]}&nologo=true&model=flux"
-            cabecalhos = {}
-            intervalo = POLLINATIONS_INTERVALO_SEM_CHAVE
+        # com a chave gratuita (enter.pollinations.ai): sem logo e sem a espera longa; a chave vai só no cabeçalho
+        url = f"https://gen.pollinations.ai/image/{caminho}?width={size[0]}&height={size[1]}&nologo=true&model=flux"
+        cabecalhos = {"Authorization": f"Bearer {chave}"}
+        intervalo = POLLINATIONS_INTERVALO_COM_CHAVE
 
         for tentativa in range(1, POLLINATIONS_TENTATIVAS + 1):
             espera = intervalo
@@ -706,73 +795,8 @@ class ColoringBookGenerator:
                 logger.error("CRITICAL: Failed to decode image for line art conversion")
                 raise RuntimeError("Image decode failed during line art conversion")
 
-            # Upscale if needed for print quality (before edge detection)
-            if img.shape[0] < target_size[1] or img.shape[1] < target_size[0]:
-                logger.info(f"  Upscaling from {img.shape[1]}x{img.shape[0]} to {target_size[0]}x{target_size[1]} for print quality")
-                img = cv2.resize(img, target_size, interpolation=cv2.INTER_LANCZOS4)
-
-                # QUALITY ASSURANCE: Verify upscaling
-                if img.shape[1] != target_size[0] or img.shape[0] != target_size[1]:
-                    logger.error(f"CRITICAL: Upscaling in line art conversion failed")
-                    raise RuntimeError("Upscaling verification failed during line art processing")
-
-            # Convert to grayscale
-            gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-
-            if method == "enhanced":
-                # ENHANCED METHOD: Thick bold lines perfect for coloring
-                # 1. Bilateral filter: smooth while preserving edges
-                bilateral = cv2.bilateralFilter(gray, 9, 75, 75)
-
-                # 2. Adaptive thresholding to find dark areas
-                thresh = cv2.adaptiveThreshold(
-                    bilateral, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
-                    cv2.THRESH_BINARY, 11, 2
-                )
-
-                # 3. Canny edge detection
-                blurred = cv2.GaussianBlur(gray, (5, 5), 0)
-                edges = cv2.Canny(blurred, 30, 100)
-
-                # 4. Combine edges with thresholded image
-                combined = cv2.bitwise_and(edges, cv2.bitwise_not(thresh))
-
-                # 5. Dilate for THICK outlines (perfect for coloring)
-                kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
-                thick_edges = cv2.dilate(combined, kernel, iterations=2)
-
-                # 6. Clean up small noise
-                kernel_clean = np.ones((2, 2), np.uint8)
-                cleaned = cv2.morphologyEx(thick_edges, cv2.MORPH_CLOSE, kernel_clean)
-
-                # 7. Invert: black lines on white background
-                result = cv2.bitwise_not(cleaned)
-
-            elif method == "detailed":
-                # DETAILED METHOD: Fine lines for intricate designs
-                # Apply Gaussian blur
-                blurred = cv2.GaussianBlur(gray, (3, 3), 0)
-
-                # Sensitive edge detection for details
-                edges = cv2.Canny(blurred, 20, 60)
-
-                # Minimal dilation
-                kernel = np.ones((1, 1), np.uint8)
-                edges = cv2.dilate(edges, kernel, iterations=1)
-
-                # Invert
-                result = cv2.bitwise_not(edges)
-
-            else:  # standard
-                # STANDARD METHOD: Balanced approach
-                blurred = cv2.GaussianBlur(gray, (5, 5), 0)
-                edges = cv2.Canny(blurred, 30, 100)
-
-                # Medium thickness
-                kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (2, 2))
-                edges = cv2.dilate(edges, kernel, iterations=1)
-
-                result = cv2.bitwise_not(edges)
+            # Traço: usa as linhas da IA, encaixa na página sem esticar (ver extrair_traco)
+            result = extrair_traco(img, method=method, target_size=target_size)
 
             # Final cleanup: ensure pure white background
             # Anything not pure black becomes white

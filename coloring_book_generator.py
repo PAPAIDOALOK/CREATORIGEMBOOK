@@ -550,7 +550,7 @@ class ColoringBookGenerator:
             logger.error(f"Error generating image: {e}")
             return None
 
-    def generate_image_local(self, prompt: str, size: tuple = (896, 1152)) -> Optional[bytes]:
+    def generate_image_local(self, prompt: str, size: tuple = (896, 1152), semente: Optional[int] = None) -> Optional[bytes]:
         """Gera a página na placa NVIDIA deste computador (SDXL + Lightning), sem API. Erro: registra e devolve None."""
         import gerador_local
         if self.force_lineart:
@@ -561,7 +561,7 @@ class ColoringBookGenerator:
                            "pure white background, no shading, no gray, no black fill, no text")
         try:
             logger.info("  Gerando no seu computador (SDXL + Lightning)...")
-            dados, self._ultima_semente = _gerador_local().gerar(full_prompt)
+            dados, self._ultima_semente = _gerador_local().gerar(full_prompt, semente=semente)
             logger.info(f"  Success! Got {len(dados)} bytes (semente {self._ultima_semente})")
             return dados
         except gerador_local.ErroGeradorLocal as e:

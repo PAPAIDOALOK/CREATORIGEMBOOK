@@ -1,7 +1,10 @@
+import json as jsonlib
+import os
+import subprocess
 import sys
 from pathlib import Path
 
-from flask import Flask, render_template, request
+from flask import Flask, abort, render_template, request, send_file
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
@@ -14,11 +17,29 @@ from ui.jobs import JobBusy, JobManager
 LINEART_METHODS = ["enhanced", "standard", "detailed"]
 
 
+def _open_in_explorer(path: str) -> None:
+    subprocess.run(["explorer", path], check=False)
+
+
 def create_app(output_dir: str | Path | None = None, run_cmd=None) -> Flask:
     app = Flask(__name__)
     app.config["PROJECT_ROOT"] = str(PROJECT_ROOT)
     app.config["OUTPUT_DIR"] = str(output_dir) if output_dir else str(PROJECT_ROOT / "output")
     app.extensions["jobs"] = JobManager(run_cmd=run_cmd, cwd=str(PROJECT_ROOT))
+
+    def book_dir(name: str) -> Path | None:
+        """Resolve a book folder only if `name` is a real entry of OUTPUT_DIR.
+
+        Membership in listdir() makes traversal impossible by construction:
+        names containing separators or `..` are never directory entries.
+        """
+        output = Path(app.config["OUTPUT_DIR"])
+        if not output.is_dir():
+            return None
+        if name not in set(os.listdir(output)):
+            return None
+        path = output / name
+        return path if path.is_dir() else None
 
     @app.get("/")
     def index():
@@ -60,6 +81,65 @@ def create_app(output_dir: str | Path | None = None, run_cmd=None) -> Flask:
     @app.get("/api/status")
     def api_status():
         return app.extensions["jobs"].snapshot()
+
+    @app.get("/api/books")
+    def api_books():
+        output = Path(app.config["OUTPUT_DIR"])
+        books = []
+        if output.is_dir():
+            for entry in sorted(output.iterdir(), reverse=True):
+                if not entry.is_dir():
+                    continue
+                has_meta = (entry / "metadata.json").is_file()
+                has_pdf = bool(list(entry.glob("*.pdf")))
+                if not (has_meta or has_pdf):
+                    continue
+                title = entry.name
+                if has_meta:
+                    try:
+                        title = jsonlib.loads(
+                            (entry / "metadata.json").read_text(encoding="utf-8")
+                        ).get("title") or title
+                    except (jsonlib.JSONDecodeError, OSError):
+                        pass
+                books.append(
+                    {
+                        "name": entry.name,
+                        "title": title,
+                        "has_pdf": has_pdf,
+                        "thumb_url": f"/api/book/{entry.name}/thumb",
+                        "pdf_url": f"/api/book/{entry.name}/pdf",
+                    }
+                )
+        return books
+
+    @app.get("/api/book/<name>/pdf")
+    def api_book_pdf(name: str):
+        book = book_dir(name)
+        if book is None:
+            abort(404)
+        pdfs = sorted(book.glob("*.pdf"))
+        if not pdfs:
+            abort(404)
+        return send_file(pdfs[0], mimetype="application/pdf")
+
+    @app.get("/api/book/<name>/thumb")
+    def api_book_thumb(name: str):
+        book = book_dir(name)
+        if book is None:
+            abort(404)
+        thumb = book / "images" / "page_001.png"
+        if not thumb.is_file():
+            abort(404)
+        return send_file(thumb)
+
+    @app.post("/api/book/<name>/open")
+    def api_book_open(name: str):
+        book = book_dir(name)
+        if book is None:
+            abort(404)
+        _open_in_explorer(str(book))
+        return {"ok": True}
 
     return app
 

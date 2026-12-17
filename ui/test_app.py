@@ -2,12 +2,27 @@ import sys
 import pathlib
 import threading
 import time
+import json as jsonlib
+
+import pytest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
 from ui.app import create_app
 
 GEN_BODY = {"theme": "mandalas", "pages": 2, "title": "", "lineart_method": "enhanced"}
+
+
+@pytest.fixture
+def books_app(tmp_path):
+    book = tmp_path / "Livelo_Test_20260101_000000"
+    (book / "images").mkdir(parents=True)
+    (book / "images" / "page_001.png").write_bytes(b"\x89PNG fake")
+    (book / "Livelo_Test.pdf").write_bytes(b"%PDF-1.4 fake")
+    (book / "metadata.json").write_text(
+        jsonlib.dumps({"title": "Livelo Test"}), encoding="utf-8"
+    )
+    return create_app(output_dir=tmp_path)
 
 
 def poll_done(client, timeout=5.0):
@@ -100,3 +115,39 @@ def test_failed_run_reports_error_with_log():
     assert job["status"] == "error"
     assert job["exit_code"] == 1
     assert any("boom" in line for line in job["log"])
+
+
+def test_books_lists_existing(books_app):
+    client = books_app.test_client()
+    resp = client.get("/api/books")
+    assert resp.status_code == 200
+    books = resp.get_json()
+    assert len(books) == 1
+    book = books[0]
+    assert book["name"] == "Livelo_Test_20260101_000000"
+    assert book["title"] == "Livelo Test"
+    assert book["has_pdf"] is True
+    assert book["thumb_url"].endswith("/thumb")
+    assert book["pdf_url"].endswith("/pdf")
+
+
+def test_book_pdf_serves_file(books_app):
+    client = books_app.test_client()
+    resp = client.get("/api/book/Livelo_Test_20260101_000000/pdf")
+    assert resp.status_code == 200
+    assert resp.headers["Content-Type"].startswith("application/pdf")
+    assert resp.data.startswith(b"%PDF")
+
+
+def test_book_pdf_rejects_traversal(books_app):
+    client = books_app.test_client()
+    resp = client.get("/api/book/..%2F..%2Fetc/pdf")
+    assert resp.status_code == 404
+    resp_abs = client.get("/api/book/%2E%2E/pdf")
+    assert resp_abs.status_code == 404
+
+
+def test_open_folder_rejects_unknown(books_app):
+    client = books_app.test_client()
+    resp = client.post("/api/book/nao-existe/open")
+    assert resp.status_code == 404

@@ -1,145 +1,200 @@
-# CREATORIGEMBOOK
+# CREATORIGEMBOOK — livros de colorir para a Amazon KDP
 
-Clone local do [ElliottSax/coloring-books](https://github.com/ElliottSax/coloring-books) — gerador de livros de colorir (coloring books) para a Amazon KDP: imagens de IA grátis → arte de linha preto-no-branco → PDF 300 DPI no tamanho 8,5×11.
+Gera livros de colorir prontos para a KDP: a IA desenha cada página, o programa transforma o desenho em traço
+preto no branco (linhas inteiras e grossas, sem sombra), encaixa na página 8,5 × 11 pol a 300 DPI com margem de
+segurança e monta o PDF.
 
-Setup validado nesta máquina em **2026-12-17**. Todos os comandos marcados como ✅ foram executados com sucesso; os demais são referência do repositório e **não foram testados** aqui.
+Baseado em [ElliottSax/coloring-books](https://github.com/ElliottSax/coloring-books), com a interface web, o gerador
+local, a geração na nuvem do GitHub, a conversão de traço nova e os temas novos da Origem.
 
-## Requisitos
+**19 temas:** mandalas, animals, nature, geometric, fantasy, patterns, inspirational, ocean, flowers, zen,
+christmas, halloween, celtic, japanese, space, food, architecture, `cute_heroes` (Little Super Heroes, infantil) e
+`cannabis_fun` (Chill Cannabis Fun, só para adultos).
 
-- **Python 3.12** — o `python` do PATH desta máquina é o 3.15; este projeto usa sempre o 3.12, por compatibilidade com o OpenCV. Confira com `py -0p` que a entrada `3.12` aparece na lista.
-- **Internet** — necessária em dois momentos: no `pip install` e na geração (o backend padrão `pollinations` é gratuito e não exige chave de API).
+---
 
-## De onde veio esta pasta
+## Escolha como gerar
 
-Esta pasta foi criada com (ambos os comandos executados com sucesso em 2026-12-17) ✅:
+| Jeito | Precisa instalar? | Precisa de chave? | Velocidade | Para quem |
+|---|---|---|---|---|
+| **1. Nuvem do GitHub** (recomendado) | Não | Não | Lenta por página, mas várias ao mesmo tempo | Quem não quer mexer no PC |
+| **2. No seu PC, com a interface** | Sim, uma vez (~7 GB) | Não | Rápida com placa NVIDIA; lenta sem ela | Quem gera muitos livros |
+| **3. Pollinations (pela linha de comando)** | Só o básico | Sim (grátis) | Rápida | Testes rápidos |
 
-```powershell
-cd "C:\Users\ORIGEM\Documents\Projeto Padrão"
-git clone https://github.com/ElliottSax/coloring-books.git "C:\Users\ORIGEM\Documents\Projeto Padrão\CREATORIGEMBOOK"
-py -0p   # confirme que Python 3.12 aparece na lista antes de seguir
-```
+Todos usam a mesma conversão de traço e montam o mesmo PDF.
 
-> Os documentos deste projeto (`README-CREATORIGEMBOOK.md`, `docs/superpowers/`) existem apenas nesta cópia local — o repo original do GitHub não os tem.
+---
 
-## Primeira vez (setup) ✅
+## 1. Gerar na nuvem do GitHub (sem instalar nada)
 
-Abra o PowerShell na pasta do projeto (`C:\Users\ORIGEM\Documents\Projeto Padrão\CREATORIGEMBOOK`):
+O GitHub roda o gerador de graça nos computadores dele (o repositório é público). Cada máquina gera algumas
+páginas ao mesmo tempo que as outras; no fim, uma máquina junta tudo e monta o PDF.
 
-```powershell
-py -3.12 -m venv venv                                          # ✅ cria venv/
-.\venv\Scripts\python.exe -m pip install --upgrade pip         # ✅
-.\venv\Scripts\python.exe -m pip install -r requirements.txt   # ✅ instala requests, Pillow, reportlab, opencv-python, numpy
-.\venv\Scripts\python.exe -c "import cv2, numpy, PIL, reportlab, requests; print('OK', cv2.__version__)"   # ✅ imprime OK 5.1.0
-```
+### Pedir um livro
 
-## Uso
+**Pelo site do GitHub:**
 
-Listar os temas ✅:
+1. Abra https://github.com/PAPAIDOALOK/CREATORIGEMBOOK/actions
+2. Clique em **Gerar livro** (à esquerda) e depois em **Run workflow** (à direita).
+3. Preencha:
+   - **Tema**: a chave do tema, por exemplo `cute_heroes` (lista acima).
+   - **Quantas páginas**: de 1 a 100.
+   - **Título do livro**.
+   - **Páginas por máquina**: deixe `2`.
+4. Clique no botão verde **Run workflow**.
 
-```powershell
-.\venv\Scripts\python.exe coloring_book_generator.py --list-themes
-```
+**Ou pelo Claude:** peça "gera um livro de 30 páginas do tema X" e ele dispara daqui.
 
-> Esta versão do código (v2.2.1) lista **19 temas** — os 7 originais (`mandalas`, `animals`, `nature`, `geometric`, `fantasy`, `patterns`, `inspirational`) mais `ocean`, `flowers`, `zen`, `christmas`, `halloween`, `celtic`, `japanese`, `space`, `food`, `architecture`, mais `cute_heroes` (Little Super Heroes, heróis fofos originais, infantil) e `cannabis_fun` (Chill Cannabis Fun, bem-humorado, só para adultos). O README original do repo ainda diz 7.
+### Pegar o livro pronto
 
-Gerar um livro de 1 página com PDF ✅ (comando validado de ponta a ponta):
+Quando o ✅ verde aparecer em Actions, o livro estará na branch **livros**:
+https://github.com/PAPAIDOALOK/CREATORIGEMBOOK/tree/livros/livros
 
-```powershell
-.\venv\Scripts\python.exe coloring_book_generator.py --theme mandalas --pages 1 --force-lineart --lineart-method enhanced --pdf --output output
-```
+Cada livro tem uma pasta com:
 
-Saída (gerada em `output\Mystical_Mandalas_20261217_100351\`):
+| Arquivo | O que é |
+|---|---|
+| `Titulo.pdf` | o PDF para enviar à KDP |
+| `images/page_NNN.png` | cada página em traço, 2550 × 3300 px (300 DPI) |
+| `brutas/bruta_NNN.png` | o desenho original da IA de cada página, para conferir |
+| `metadata.json` | pedido e semente de cada página (para refazer igual) |
 
-| Arquivo | O que é | Tamanho validado |
-|---|---|---|
-| `images\page_001.png` | página 2550×3300 px (8,5×11 pol a 300 DPI) | 22.443 bytes |
-| `Mystical_Mandalas.pdf` | PDF para upload na KDP | 13.261 bytes |
-| `metadata.json` | metadados do livro | 716 bytes |
+Para baixar o PDF: clique nele e depois em **Download raw file** (ícone de seta).
 
-Flags principais (do `--help` do próprio script): `--theme` (tema), `--pages N` (padrão 30), `--pdf` (gera o PDF), `--backend {pollinations,huggingface,replicate}` (padrão `pollinations`), `--lineart-method {enhanced,standard,detailed}` (padrão `enhanced`), `--force-lineart`, `--title`, `--output`.
+### Bom saber
 
-Outros scripts do repositório (**não testados** nesta máquina): `batch_generator.py` (vários livros), `complete_book_workflow.py` (fluxo completo), `cover_generator.py` / `generate_covers.py` (capas).
+- A **primeira vez** baixa os modelos (~7 GB) para o cache do GitHub; depois ficam guardados.
+- As máquinas do GitHub não têm placa de vídeo: cada página leva alguns minutos, mas até 20 máquinas trabalham
+  ao mesmo tempo.
+- Uma página que falhar aparece como `"ok": false` no `metadata.json`; o resto do livro sai assim mesmo.
 
-## Gerador local (sem API) — o padrão
+---
 
-As páginas são geradas **na placa NVIDIA deste computador**, com Stable Diffusion XL base 1.0 + SDXL-Lightning
-(8 passos): sem chave, sem limite, sem espera e sem logo de terceiros, uns segundos por página. As duas licenças
-(openrail++) permitem vender as imagens. A interface usa só este gerador.
+## 2. Instalar no seu PC (Windows)
 
-**Instalar (uma vez):** dê dois cliques em `instalar-gerador-local.bat`. Ele instala o PyTorch para NVIDIA (CUDA 12.6)
-e as bibliotecas no `venv`, baixa uns **7 GB** de modelos para `modelos\` (fora do git) confere tudo e, se
-estiver pronto, reinicia a interface sozinho. Se a internet cair no meio, rode de novo: o que já baixou não baixa outra vez.
+### O que precisa
 
-**Conferir:** `.\venv\Scripts\python.exe -X utf8 coloring_book_generator.py --check-local` (sai com 0 quando está
-pronto). A aba **Status** da interface mostra a mesma coisa, com o nome e a memória da placa.
+- **Windows 10 ou 11**.
+- **Python 3.12** — https://www.python.org/downloads/release/python-3120/ (na instalação, marque
+  *Add python.exe to PATH*). Confira com `py -0p`: a linha `3.12` precisa aparecer.
+- **Git** (opcional, para atualizar fácil) — https://git-scm.com/download/win
+- **Espaço:** uns 12 GB livres (modelos + bibliotecas).
+- **Memória:** 16 GB de RAM recomendados.
+- **Placa de vídeo:** NVIDIA deixa tudo rápido (segundos por página). **Sem NVIDIA também funciona**, no
+  processador, só que cada página leva alguns minutos.
 
-Se der erro de driver no passo do PyTorch, atualize o driver da NVIDIA (GeForce Experience ou nvidia.com) e rode o
-instalador de novo.
+### Baixar o projeto
 
-## Pollinations: espera, novas tentativas e chave gratuita
-
-Pelo CLI ainda dá para usar o Pollinations (`--backend pollinations`). Sem chave, ele aceita **um pedido a cada 45 segundos** (por internet) e recusa os outros com o erro 402. O
-gerador espera esse tempo entre as páginas e tenta cada página até **5 vezes**, respeitando o "tente de novo em X
-segundos" que o Pollinations manda. Por isso um livro de 30 páginas sem chave leva cerca de **25 minutos**, e as
-imagens saem com o pequeno logo deles.
-
-Com a **chave gratuita** (conta em https://enter.pollinations.ai), a espera cai para 3 segundos e o logo some. Para usar:
-
-- crie o arquivo `pollinations_token.txt` na pasta do projeto com a chave dentro (ele fica fora do git), **ou**
-- no PowerShell, antes de gerar ou de abrir a interface: `$env:POLLINATIONS_TOKEN = "sua-chave"`.
-
-A chave só vai no cabeçalho do pedido, nunca no endereço. Os testes disso rodam sem internet:
+Com Git (no PowerShell):
 
 ```powershell
-.\venv\Scripts\python.exe -m pytest -q test_pollinations.py
+cd "$HOME\Documents"
+git clone https://github.com/PAPAIDOALOK/CREATORIGEMBOOK.git
+cd CREATORIGEMBOOK
 ```
 
-## Suíte de testes (validada) ✅
+Sem Git: em https://github.com/PAPAIDOALOK/CREATORIGEMBOOK clique em **Code → Download ZIP** e extraia.
+
+### Instalar (uma vez)
+
+Dê **dois cliques em `instalar.bat`**. Ele faz tudo sozinho:
+
+1. cria o ambiente Python (`venv\`);
+2. instala as bibliotecas do gerador e da interface;
+3. instala o PyTorch e baixa os modelos de IA (~7 GB) para `modelos\`;
+4. confere se está tudo pronto e abre a interface.
+
+Se a internet cair no meio, rode de novo: o que já baixou não baixa outra vez.
+
+### Usar a interface
+
+Dê dois cliques em **`reiniciar-interface.bat`** (abre a interface; se já estiver aberta, reinicia) e acesse
+http://127.0.0.1:5000 no navegador. Deixe a janela preta aberta enquanto usa.
+
+- **Gerar** — tema, título, número de páginas e tipo de traço; botão **▶ GERAR** com progresso ao vivo.
+- **Galeria** — os livros prontos, com **Abrir PDF** e **Abrir pasta**.
+- **Testes** — roda os testes pela interface.
+- **Status** — mostra se o gerador está pronto, e se está usando a placa ou o processador.
+
+Os livros ficam em `output\`.
+
+### Usar pela linha de comando
 
 ```powershell
-.\venv\Scripts\python.exe -X utf8 test_quality_assurance.py --full   # ✅ 6/6 unit + integração
-.\venv\Scripts\python.exe -X utf8 test_expanded_coverage.py          # ✅ 11/11
-.\venv\Scripts\python.exe -X utf8 test_improved_lineart.py --quick   # ✅ SUCCESS
+# ver os temas
+.\venv\Scripts\python.exe -X utf8 coloring_book_generator.py --list-themes
+
+# gerar 30 páginas com PDF no gerador local
+.\venv\Scripts\python.exe -X utf8 coloring_book_generator.py --theme cute_heroes --pages 30 --force-lineart --pdf --output output
+
+# conferir se o gerador local está pronto (placa ou processador, modelos)
+.\venv\Scripts\python.exe -X utf8 coloring_book_generator.py --check-local
 ```
 
-> O `-X utf8` é **obrigatório** no Windows: sem ele, esses scripts quebram no banner com caracteres Unicode (o stdout usa cp1252). Os dois últimos usam rede (Pollinations).
+Use sempre `.\venv\Scripts\python.exe` (não o `python` solto) e o `-X utf8`.
 
-## Interface web (validada) ✅
+### Atualizar para a versão mais nova
 
-O projeto tem uma interface local no navegador (Flask), em cima do CLI — nenhum arquivo original foi alterado.
+Com Git: `git pull` na pasta do projeto e depois dois cliques em `instalar.bat` (só baixa o que falta, por
+exemplo o estilo livro de colorir novo). Sem Git: baixe o ZIP de novo e copie a pasta `modelos\` da versão antiga
+para a nova, para não baixar os 7 GB outra vez.
+
+---
+
+## 3. Pollinations com chave (opcional)
+
+O Pollinations é um serviço gratuito de IA na internet. **Sem chave, ele põe o logo dele na imagem**, e a KDP
+recusa página com logo — por isso o gerador se recusa a usar o Pollinations sem chave.
+
+1. Crie a conta grátis em https://enter.pollinations.ai e copie a chave.
+2. Na pasta do projeto, crie o arquivo **`pollinations_token.txt`** com a chave dentro (ele fica fora do Git).
+3. Gere com `--backend pollinations`:
 
 ```powershell
-# 1) instalar as dependências da UI (uma vez)
-.\venv\Scripts\python.exe -m pip install -r requirements-ui.txt
-
-# 2) abrir a interface (abre o servidor; o navegador vai para http://127.0.0.1:5000)
-.\venv\Scripts\python.exe -X utf8 ui\app.py
+.\venv\Scripts\python.exe -X utf8 coloring_book_generator.py --backend pollinations --theme mandalas --pages 5 --force-lineart --pdf --output output
 ```
 
-Quatro abas:
+Nunca cole a chave em conversas ou no código: só no arquivo.
 
-- **Gerar** — escolhe tema (19), título, páginas e arte de linha; botão **▶ GERAR** com barra de progresso ao vivo (`página N/M`) e log em tempo real.
-- **Galeria** — cartões dos livros em `output/` com miniatura da 1ª página, botões **Abrir PDF** e **Abrir pasta**.
-- **Testes** — roda os 3 scripts da suíte acima pela interface (mesmos comandos, com `-X utf8`) e mostra ✅/❌ com a saída.
-- **Status** — fila (livre/ocupada), último trabalho, resultado (`exit 0`) e log rolante (erros `503`, avisos de DPI).
+---
 
-Notas: o servidor escuta **só na sua máquina** (`127.0.0.1`); a fila fica **em memória** (reiniciou o servidor, zerou); só roda **uma geração/teste por vez** (evita rate-limit do Pollinations); a geração usa o gerador local (veja acima). Validado de ponta a ponta em 2026-12-17: geração real de 1 página pela interface → `exit 0` → livro com PDF na galeria.
+## Como a página é feita
 
-Testes da própria interface:
+1. **Desenho:** SDXL base 1.0 + SDXL-Lightning (8 passos) + o estilo **ColoringBook.Redmond V2**, com o pedido
+   "só traço, sem sombra, sem preenchimento preto".
+2. **Traço:** a imagem é separada em poucos tons; a borda entre eles vira linha. Linhas finas e pupilas ficam
+   cheias, manchas pretas grandes viram só contorno. Sujeira é removida e as linhas finas são engrossadas.
+3. **Página:** o desenho entra em 8,5 × 11 pol a 300 DPI **sem esticar**, com 0,5 pol de margem branca
+   (a KDP pede no mínimo 0,375 pol).
+4. **PDF:** página de título + uma página de colorir por folha.
+
+**Licenças dos modelos** (todas permitem vender as imagens): SDXL base 1.0 e SDXL-Lightning (CreativeML Open
+RAIL++-M), ColoringBook.Redmond V2 (CreativeML OpenRAIL-M). O código original do ElliottSax/coloring-books não tem
+licença declarada.
+
+---
+
+## Testes
 
 ```powershell
-.\venv\Scripts\python.exe -m pytest ui\ -v   # ✅ 11 passed
+.\venv\Scripts\python.exe -m pytest -q test_lineart_qualidade.py test_pollinations.py test_backend_local.py test_gerador_local.py test_baixar_modelos.py test_gerar_na_nuvem.py ui\test_app.py
+.\venv\Scripts\python.exe -X utf8 test_expanded_coverage.py
 ```
 
-## Avisos conhecidos
+Nenhum desses testes precisa de internet nem de placa de vídeo. O `test_lineart_qualidade.py` confere a qualidade
+do traço: linhas contínuas, contorno único, pupila cheia, traço grosso, desenho sem esticar e margem da KDP.
 
-- **DPI 299.9994:** na primeira geração o gerador avisou `DPI metadata is (299.9994, 299.9994), should be 300`. É arredondamento do upscale para 2550×3300 — valor muito próximo de 300; **a aceitação na KDP não foi testada** (fora do escopo deste setup). Não é erro de instalação.
-- **Pollinations.ai fora do ar:** se o serviço falhar, a geração mostra erro HTTP/timeout. A instalação e o `--list-themes` continuam funcionando — o problema seria do serviço, não do ambiente.
-- **Pollinations degradado pode demorar:** cada página espera até 120 s e ainda tenta de novo por até 180 s antes de desistir — com `--pages 30`, um serviço ruim pode parecer travado por **~5 minutos por página**. Um erro `503` pontual já foi observado em 2026-12-17; repetir a execução resolveu.
-- **Sempre use `.\venv\Scripts\python.exe`**, nunca `python` solto: o `python` do PATH é o 3.15 do sistema.
+---
 
-## Documentos do projeto
+## Problemas comuns
 
-- Design: `docs/superpowers/specs/2026-12-17-creatorigembook-design.md`
-- Plano: `docs/superpowers/plans/2026-12-17-creatorigembook-setup.md`
-- Documentação original do repo: `README.md`, `SETUP_GUIDE.md`, `QUICK_REFERENCE.md`, `CHANGELOG.md` (em inglês)
+| O que aparece | O que fazer |
+|---|---|
+| `Python 3.12 nao encontrado` | Instale o Python 3.12 (link acima) e rode o `instalar.bat` de novo. |
+| `Modelos não baixados` | Rode o `instalar.bat` (ou `instalar-gerador-local.bat`) de novo. |
+| Status diz "no processador (mais devagar)" | Normal sem placa NVIDIA. Um livro de 30 páginas pode levar 1 a 2 horas; ou use a nuvem do GitHub. |
+| `Estilo livro de colorir não instalado` | Rode o instalador de novo: baixa só esse arquivo (~170 MB). |
+| `Pollinations sem chave` | Crie a chave (seção 3) ou use o gerador local / a nuvem. |
+| A interface não abre | Dê dois cliques em `reiniciar-interface.bat` e veja a mensagem na janela preta. |
+| Erro de driver no PyTorch | Atualize o driver da NVIDIA e rode o instalador de novo. |
+| Página com desenho estranho | Veja o `bruta_NNN.png` (o original da IA) e gere a página de novo com outra semente. |

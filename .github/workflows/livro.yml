@@ -20,10 +20,6 @@ on:
 permissions:
   contents: write
 
-concurrency:
-  group: livro
-  cancel-in-progress: false
-
 env:
   CHAVE_MODELOS: modelos-sdxl-lightning8-coloringbookv2-v1
   PYTHONUTF8: "1"

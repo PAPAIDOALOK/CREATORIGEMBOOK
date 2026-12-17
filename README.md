@@ -1,3 +1,5 @@
+> **Comece por aqui: [README-CREATORIGEMBOOK.md](README-CREATORIGEMBOOK.md)** (em português) — como gerar na nuvem do GitHub sem instalar nada, como instalar no PC com `instalar.bat` e como usar.
+>
 > **Origem deste projeto:** cópia de [ElliottSax/coloring-books](https://github.com/ElliottSax/coloring-books), com ajustes da Origem (interface web, correções e temas novos; veja `README-CREATORIGEMBOOK.md`). O projeto original não tem licença: o código dele continua sendo do autor.
 
 # Adult Coloring Book Generator for Amazon KDP

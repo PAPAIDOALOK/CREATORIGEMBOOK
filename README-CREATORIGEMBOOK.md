@@ -40,7 +40,7 @@ Listar os temas ✅:
 .\venv\Scripts\python.exe coloring_book_generator.py --list-themes
 ```
 
-> Esta versão do código (v2.2.1) lista **17 temas** — os 7 originais (`mandalas`, `animals`, `nature`, `geometric`, `fantasy`, `patterns`, `inspirational`) mais `ocean`, `flowers`, `zen`, `christmas`, `halloween`, `celtic`, `japanese`, `space`, `food`, `architecture`. O README original do repo ainda diz 7.
+> Esta versão do código (v2.2.1) lista **19 temas** — os 7 originais (`mandalas`, `animals`, `nature`, `geometric`, `fantasy`, `patterns`, `inspirational`) mais `ocean`, `flowers`, `zen`, `christmas`, `halloween`, `celtic`, `japanese`, `space`, `food`, `architecture`, mais `cute_heroes` (Little Super Heroes, heróis fofos originais, infantil) e `cannabis_fun` (Chill Cannabis Fun, bem-humorado, só para adultos). O README original do repo ainda diz 7.
 
 Gerar um livro de 1 página com PDF ✅ (comando validado de ponta a ponta):
 
@@ -59,6 +59,24 @@ Saída (gerada em `output\Mystical_Mandalas_20261217_100351\`):
 Flags principais (do `--help` do próprio script): `--theme` (tema), `--pages N` (padrão 30), `--pdf` (gera o PDF), `--backend {pollinations,huggingface,replicate}` (padrão `pollinations`), `--lineart-method {enhanced,standard,detailed}` (padrão `enhanced`), `--force-lineart`, `--title`, `--output`.
 
 Outros scripts do repositório (**não testados** nesta máquina): `batch_generator.py` (vários livros), `complete_book_workflow.py` (fluxo completo), `cover_generator.py` / `generate_covers.py` (capas).
+
+## Pollinations: espera, novas tentativas e chave gratuita
+
+Sem chave, o Pollinations aceita **um pedido a cada 45 segundos** (por internet) e recusa os outros com o erro 402. O
+gerador espera esse tempo entre as páginas e tenta cada página até **5 vezes**, respeitando o "tente de novo em X
+segundos" que o Pollinations manda. Por isso um livro de 30 páginas sem chave leva cerca de **25 minutos**, e as
+imagens saem com o pequeno logo deles.
+
+Com a **chave gratuita** (conta em https://enter.pollinations.ai), a espera cai para 3 segundos e o logo some. Para usar:
+
+- crie o arquivo `pollinations_token.txt` na pasta do projeto com a chave dentro (ele fica fora do git), **ou**
+- no PowerShell, antes de gerar ou de abrir a interface: `$env:POLLINATIONS_TOKEN = "sua-chave"`.
+
+A chave só vai no cabeçalho do pedido, nunca no endereço. Os testes disso rodam sem internet:
+
+```powershell
+.\venv\Scripts\python.exe -m pytest -q test_pollinations.py
+```
 
 ## Suíte de testes (validada) ✅
 

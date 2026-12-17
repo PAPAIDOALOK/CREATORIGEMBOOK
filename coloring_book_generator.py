@@ -17,6 +17,7 @@ import time
 import random
 import requests
 import shutil
+import threading
 from pathlib import Path
 from datetime import datetime
 from typing import List, Optional, Dict, Tuple, Any
@@ -50,6 +51,38 @@ PROMPT_VARIATIONS = [
 # API Keys (set via environment variable)
 REPLICATE_API_TOKEN = os.environ.get("REPLICATE_API_TOKEN")
 HF_TOKEN = os.environ.get("HF_TOKEN")
+
+# Pollinations: sem chave, um pedido por vez e 45 s entre eles por IP (recusa com 402 e Retry-After);
+# com a chave gratuita de enter.pollinations.ai, sem essa espera e sem o logo deles na imagem.
+POLLINATIONS_INTERVALO_SEM_CHAVE = 46  # segundos entre pedidos sem chave
+POLLINATIONS_INTERVALO_COM_CHAVE = 3   # segundos entre pedidos com chave
+POLLINATIONS_TENTATIVAS = 5            # tentativas por página antes de desistir dela
+ARQUIVO_CHAVE_POLLINATIONS = Path(__file__).parent / "pollinations_token.txt"
+_trava_pollinations = threading.Lock()  # o gerador paralelo também passa por aqui: um pedido por vez
+_ultimo_pedido_pollinations = [0.0]
+
+
+def ler_chave_pollinations() -> Optional[str]:
+    """A chave do Pollinations: a variável POLLINATIONS_TOKEN ou o arquivo pollinations_token.txt (fora do git)."""
+    chave = os.environ.get("POLLINATIONS_TOKEN", "").strip()
+    if not chave and ARQUIVO_CHAVE_POLLINATIONS.exists():
+        chave = ARQUIVO_CHAVE_POLLINATIONS.read_text(encoding="utf-8").strip()
+    return chave or None
+
+
+def _segundos_retry_after(valor: Optional[str]) -> float:
+    """O Retry-After em segundos (aceita número ou data HTTP); inválido ou ausente vira 0."""
+    if not valor:
+        return 0.0
+    try:
+        return max(0.0, float(valor))
+    except ValueError:
+        pass
+    try:
+        from email.utils import parsedate_to_datetime
+        return max(0.0, parsedate_to_datetime(valor).timestamp() - time.time())
+    except (TypeError, ValueError):
+        return 0.0
 
 # KDP Print Dimensions (in pixels at 300 DPI)
 KDP_SIZES = {
@@ -304,7 +337,7 @@ def load_themes(themes_file: Path = None) -> Dict[str, Dict]:
         raise FileNotFoundError(f"Themes file not found: {themes_file}")
 
     try:
-        with open(themes_file, 'r') as f:
+        with open(themes_file, 'r', encoding='utf-8') as f:
             themes = json.load(f)
         logger.debug(f"Loaded {len(themes)} themes from {themes_file}")
         return themes
@@ -420,37 +453,54 @@ class ColoringBookGenerator:
             # Traditional approach for direct line art generation
             full_prompt = f"{prompt}, BOLD AND EASY coloring book style, EXTRA THICK black outlines, LARGE simple shapes, MINIMAL detail, pure black lines on white background, NO shading NO gradients NO gray tones, simple chunky shapes easy to color, thick bold lineart, cartoon style simplicity, big areas to fill with color, no intricate patterns, no fine details"
 
-        # URL-encode the prompt
-        encoded_prompt = urllib.parse.quote(full_prompt)
+        chave = ler_chave_pollinations()
+        caminho = urllib.parse.quote(full_prompt)
+        if chave:
+            # com a chave gratuita (enter.pollinations.ai): sem logo e sem a espera longa; a chave vai só no cabeçalho
+            url = f"https://gen.pollinations.ai/image/{caminho}?width={size[0]}&height={size[1]}&nologo=true&model=flux"
+            cabecalhos = {"Authorization": f"Bearer {chave}"}
+            intervalo = POLLINATIONS_INTERVALO_COM_CHAVE
+        else:
+            url = f"https://image.pollinations.ai/prompt/{caminho}?width={size[0]}&height={size[1]}&nologo=true&model=flux"
+            cabecalhos = {}
+            intervalo = POLLINATIONS_INTERVALO_SEM_CHAVE
 
-        # Pollinations.ai API - completely free, no auth needed
-        url = f"https://image.pollinations.ai/prompt/{encoded_prompt}?width={size[0]}&height={size[1]}&nologo=true&model=flux"
+        for tentativa in range(1, POLLINATIONS_TENTATIVAS + 1):
+            espera = intervalo
+            with _trava_pollinations:
+                # sem chave, o Pollinations aceita um pedido por vez, com 45 s entre eles (por IP)
+                falta = _ultimo_pedido_pollinations[0] + intervalo - time.time()
+                if falta > 0:
+                    logger.info(f"  Aguardando {falta:.0f}s pelo Pollinations...")
+                    time.sleep(falta)
+                _ultimo_pedido_pollinations[0] = time.time()
+                try:
+                    logger.info(f"  Requesting from Pollinations.ai (tentativa {tentativa}/{POLLINATIONS_TENTATIVAS})...")
+                    response = requests.get(url, headers=cabecalhos, timeout=180)
+                except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as e:
+                    logger.warning(f"  Pollinations sem resposta ({type(e).__name__}); tentando de novo")
+                    _ultimo_pedido_pollinations[0] = time.time()
+                    continue
+                _ultimo_pedido_pollinations[0] = time.time()
 
-        try:
-            logger.info(f"  Requesting from Pollinations.ai...")
-            response = requests.get(url, timeout=120)
-
+            tipo = response.headers.get('content-type', '')
+            if response.status_code == 200 and 'image' in tipo and len(response.content) > 10000:
+                logger.info(f"  Success! Got {len(response.content)} bytes")
+                return response.content
             if response.status_code == 200:
-                content_type = response.headers.get('content-type', '')
-                if 'image' in content_type or len(response.content) > 10000:
-                    logger.info(f"  Success! Got {len(response.content)} bytes")
-                    return response.content
-                else:
-                    logger.warning(f"  Unexpected response: {content_type}")
-            else:
-                logger.warning(f"  Pollinations error: {response.status_code}")
+                logger.warning(f"  Pollinations respondeu sem imagem ({tipo}); tentando de novo")
+                continue
+            if response.status_code in (402, 429) or response.status_code >= 500:
+                espera = max(intervalo, _segundos_retry_after(response.headers.get('Retry-After')))
+                logger.warning(f"  Pollinations recusou agora ({response.status_code}); nova tentativa em {espera:.0f}s")
+                with _trava_pollinations:
+                    # empurra o próximo pedido (desta e de outras páginas) para depois da espera pedida
+                    _ultimo_pedido_pollinations[0] = time.time() + espera - intervalo
+                continue
+            logger.warning(f"  Pollinations error: {response.status_code} (não adianta tentar de novo)")
+            return None
 
-        except requests.exceptions.Timeout:
-            logger.warning("  Pollinations timed out, retrying...")
-            try:
-                response = requests.get(url, timeout=180)
-                if response.status_code == 200:
-                    return response.content
-            except Exception as e:
-                logger.warning(f"  Retry failed: {e}")
-        except Exception as e:
-            logger.warning(f"  Pollinations error: {e}")
-
+        logger.warning(f"  Pollinations: desisti depois de {POLLINATIONS_TENTATIVAS} tentativas")
         return None
 
     def generate_image_huggingface(self, prompt: str, size: tuple = (1024, 1024)) -> Optional[bytes]:

@@ -28,7 +28,7 @@ Main theme configuration file. Each theme has:
 
 ## Available Themes
 
-Currently includes 17 professional themes:
+Currently includes 19 professional themes:
 
 | Theme | Name | Prompts | Description |
 |-------|------|---------|-------------|
@@ -49,6 +49,8 @@ Currently includes 17 professional themes:
 | `space` | Cosmic Dreams | 8 | Planets, stars, astronauts |
 | `food` | Delicious Treats | 8 | Desserts and sweets |
 | `architecture` | Beautiful Buildings | 8 | Iconic buildings and structures |
+| `cute_heroes` | Little Super Heroes | 10 | Original cute kid and animal superheroes (kids) |
+| `cannabis_fun` | Chill Cannabis Fun | 10 | Humorous cannabis cartoons (adults only) |
 
 ## Adding Custom Themes
 

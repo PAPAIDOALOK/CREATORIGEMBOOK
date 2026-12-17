@@ -203,5 +203,35 @@
       "castle with detailed towers, battlements and decorative stonework, adult coloring book style, clean lines",
       "bridge with elaborate suspension cables and architectural details, coloring page, intricate line art"
     ]
+  },
+  "cute_heroes": {
+    "name": "Little Super Heroes",
+    "prompts": [
+      "cute chibi kid superhero with cape and mask flying over a small city, original character, simple cartoon coloring page",
+      "adorable puppy superhero wearing a cape and goggles, standing proud on a rooftop, original cartoon character, coloring book page",
+      "cute kitten superhero with a star emblem on its chest lifting a giant donut, original character, cartoon coloring page",
+      "little girl superhero with pigtails and cape rescuing a kitten from a tree, original character, simple coloring page",
+      "team of four cute original kid superheroes posing together with capes and masks, comic book style, coloring page",
+      "cute baby dinosaur superhero with a mask and cape flying among clouds, original character, coloring book page",
+      "comic book panel with a cute original kid hero and a big POW speech bubble, simple shapes, coloring page",
+      "cute robot sidekick and a small original kid superhero high-fiving, comic style, coloring book page",
+      "adorable bunny superhero with a lightning bolt emblem running fast, speed lines, original character, coloring page",
+      "cute superhero headquarters treehouse with a slide and a hero flag, cartoon style, coloring book page"
+    ]
+  },
+  "cannabis_fun": {
+    "name": "Chill Cannabis Fun",
+    "prompts": [
+      "funny cartoon cannabis leaf character with sunglasses relaxing in a hammock between two palm trees, adult coloring book page",
+      "smiling cartoon cannabis leaf characters having a picnic with snacks and pizza, funny adult coloring page",
+      "chill cartoon sloth hugging a giant cannabis leaf on a tree branch, humorous adult coloring book page",
+      "groovy psychedelic mushrooms and cannabis leaves with happy faces dancing, retro 70s cartoon style, adult coloring page",
+      "cartoon cannabis plant character watering itself with a watering can in a sunny garden, funny adult coloring page",
+      "relaxed cartoon cat on a beanbag with a lava lamp and cannabis leaf poster, cozy room, humorous adult coloring page",
+      "cute cartoon cannabis leaf astronaut floating in space with planets and stars, funny adult coloring page",
+      "retro camper van covered in peace signs and cannabis leaves parked at the beach, groovy adult coloring page",
+      "cannabis leaf mandala with smiling faces and swirls, symmetrical funny adult coloring page",
+      "cartoon cannabis leaf chef cooking giant brownies in a kitchen, humorous adult coloring book page"
+    ]
   }
 }

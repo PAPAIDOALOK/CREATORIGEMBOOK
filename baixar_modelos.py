@@ -43,6 +43,8 @@ def baixar() -> int:
         _snapshot(gl.MODELO_BASE, PADROES_BASE)
         print(f"Baixando {gl.REPO_LIGHTNING}/{gl.ARQUIVO_UNET} (~5 GB)...", flush=True)
         _arquivo(gl.REPO_LIGHTNING, gl.ARQUIVO_UNET)
+        print(f"Baixando o estilo livro de colorir {gl.REPO_LORA} (~170 MB)...", flush=True)
+        _arquivo(gl.REPO_LORA, gl.ARQUIVO_LORA)
     except Exception as e:  # noqa: BLE001 - qualquer falha: avisa e deixa sem a marca
         print(f"ERRO no download: {e}")
         print("Rode o instalar-gerador-local.bat de novo: o que já baixou não baixa outra vez.")

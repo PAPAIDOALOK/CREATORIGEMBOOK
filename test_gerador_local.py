@@ -233,3 +233,41 @@ def chamar_como_pipe(pipe, chamar):
             pipe.enable_model_cpu_offload()
 
     return Envelope()
+
+
+class PipeComLora:
+    def __init__(self):
+        self.carregou = []
+        self.fundiu = []
+
+    def load_lora_weights(self, caminho, **kw):
+        self.carregou.append(caminho)
+
+    def fuse_lora(self, lora_scale=1.0, **kw):
+        self.fundiu.append(lora_scale)
+
+
+def test_lora_de_livro_de_colorir_e_aplicada(monkeypatch, tmp_path):
+    arquivo = tmp_path / "lora.safetensors"
+    arquivo.write_bytes(b"x")
+    monkeypatch.setattr(gl, "_caminho_lora", lambda: str(arquivo))
+    pipe = PipeComLora()
+    assert gl._aplicar_lora(pipe) is True
+    assert pipe.carregou == [str(arquivo)]
+    assert pipe.fundiu == [gl.PESO_LORA]
+
+
+def test_sem_lora_baixada_gera_mesmo_assim(monkeypatch, caplog):
+    def falta():
+        raise FileNotFoundError("lora não baixada")
+
+    monkeypatch.setattr(gl, "_caminho_lora", falta)
+    pipe = PipeComLora()
+    assert gl._aplicar_lora(pipe) is False
+    assert pipe.carregou == [] and "instalar-gerador-local.bat" in caplog.text
+
+
+def test_lora_e_de_livro_de_colorir_e_licenca_comercial():
+    assert gl.REPO_LORA == "artificialguybr/ColoringBookRedmond-V2"
+    assert gl.ARQUIVO_LORA.endswith(".safetensors")
+    assert "ColoringBookAF" in gl.GATILHO_LORA

@@ -554,9 +554,11 @@ class ColoringBookGenerator:
         """Gera a página na placa NVIDIA deste computador (SDXL + Lightning), sem API. Erro: registra e devolve None."""
         import gerador_local
         if self.force_lineart:
-            full_prompt = f"{prompt}, black and white line art, clean bold outlines, simple shapes, white background, coloring book page, no shading, no text"
+            full_prompt = (f"{gerador_local.GATILHO_LORA}, {prompt}, black and white line art, thick clean outlines, "
+                           "simple shapes, white background, no shading, no gray, no black fill, no text")
         else:
-            full_prompt = f"{prompt}, coloring book page, thick black outlines, pure white background, no shading, no gray, no text"
+            full_prompt = (f"{gerador_local.GATILHO_LORA}, {prompt}, coloring book page, thick black outlines, "
+                           "pure white background, no shading, no gray, no black fill, no text")
         try:
             logger.info("  Gerando no seu computador (SDXL + Lightning)...")
             dados, self._ultima_semente = _gerador_local().gerar(full_prompt)

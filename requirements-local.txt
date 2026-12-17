@@ -3,3 +3,4 @@ transformers>=4.44
 accelerate>=0.33
 safetensors>=0.4
 huggingface_hub>=0.24
+peft>=0.11  # diffusers usa para carregar a LoRA de livro de colorir

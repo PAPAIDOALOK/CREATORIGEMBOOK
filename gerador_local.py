@@ -2,7 +2,7 @@
 
 Sem API, sem chave e sem limite: roda na placa NVIDIA. Os modelos ficam em `modelos/` (fora do git), baixados por
 `instalar-gerador-local.bat` (que roda `baixar_modelos.py`). Licenças: SDXL base 1.0 (CreativeML Open RAIL++-M) e
-SDXL-Lightning (openrail++), as duas permitem vender as imagens.
+SDXL-Lightning (openrail++) e a LoRA ColoringBook.Redmond V2 (CreativeML OpenRAIL-M), todas permitem vender as imagens.
 """
 from __future__ import annotations
 
@@ -23,6 +23,12 @@ MODELO_BASE = "stabilityai/stable-diffusion-xl-base-1.0"
 REPO_LIGHTNING = "ByteDance/SDXL-Lightning"
 ARQUIVO_UNET = "sdxl_lightning_8step_unet.safetensors"
 PASSOS = 8
+# Estilo "livro de colorir" (LoRA ColoringBook.Redmond V2, CreativeML OpenRAIL-M: permite vender as imagens).
+# Sem ela o SDXL costuma desenhar com sombra e áreas pretas, mesmo pedindo "line art".
+REPO_LORA = "artificialguybr/ColoringBookRedmond-V2"
+ARQUIVO_LORA = "ColoringBookRedmond-ColoringBook-ColoringBookAF.safetensors"
+GATILHO_LORA = "ColoringBookAF, Coloring Book"
+PESO_LORA = 0.9
 LARGURA, ALTURA = 896, 1152  # retrato mais próximo de 8,5 x 11 que o SDXL faz bem
 
 MSG_SEM_BIBLIOTECAS = "Bibliotecas do gerador local não instaladas: dê dois cliques em instalar-gerador-local.bat."
@@ -109,7 +115,26 @@ def _carregar_pipeline() -> Any:
     ).to("cuda")
     pipe.scheduler = EulerDiscreteScheduler.from_config(pipe.scheduler.config, timestep_spacing="trailing")
     pipe.set_progress_bar_config(disable=True)
+    _aplicar_lora(pipe)
     return pipe
+
+
+def _caminho_lora() -> str:
+    from huggingface_hub import hf_hub_download
+    return hf_hub_download(REPO_LORA, ARQUIVO_LORA, local_files_only=True)
+
+
+def _aplicar_lora(pipe: Any) -> bool:
+    """Liga o estilo livro de colorir. Sem a LoRA baixada (instalação antiga), gera assim mesmo e avisa."""
+    try:
+        caminho = _caminho_lora()
+    except Exception:  # noqa: BLE001 - arquivo ainda não baixado
+        logger.warning("  Estilo livro de colorir não instalado: rode o instalar-gerador-local.bat de novo "
+                       "(baixa só o que falta, ~170 MB). Gerando sem ele.")
+        return False
+    pipe.load_lora_weights(caminho)
+    pipe.fuse_lora(lora_scale=PESO_LORA)
+    return True
 
 
 def _criar_gerador(semente: int) -> Any:

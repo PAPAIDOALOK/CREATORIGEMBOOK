@@ -85,3 +85,21 @@ def test_erro_inesperado_no_gerador_local_vira_none(monkeypatch, tmp_path):
     monkeypatch.setattr(cbg, "_gerador_local", lambda: LocalFalso(RuntimeError("CUDA error: no kernel image")))
     gen = cbg.ColoringBookGenerator(output_dir=str(tmp_path), backend="local")
     assert gen.generate_image_local("hero") is None
+
+
+def test_prompt_local_pede_so_traco_com_gatilho_da_lora(monkeypatch, tmp_path):
+    vistos = []
+
+    class Guarda(LocalFalso):
+        def gerar(self, prompt, semente=None):
+            vistos.append(prompt)
+            return super().gerar(prompt, semente)
+
+    monkeypatch.setattr(cbg, "_gerador_local", lambda: Guarda())
+    gen = cbg.ColoringBookGenerator(output_dir=str(tmp_path), backend="local", force_lineart=True)
+    gen.generate_image_local("cute puppy superhero")
+    p = vistos[0]
+    assert p.startswith(gl.GATILHO_LORA)
+    assert "cute puppy superhero" in p
+    for termo in ("line art", "no shading", "white background", "no black fill"):
+        assert termo in p, termo

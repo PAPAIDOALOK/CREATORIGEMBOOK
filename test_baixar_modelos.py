@@ -14,6 +14,7 @@ def test_baixar_modelos_so_marca_pronto_no_fim(monkeypatch, tmp_path):
     assert bm.baixar() == 0
     assert (tmp_path / "PRONTO").exists()
     assert chamadas[0][1] == gl.MODELO_BASE and chamadas[1] == ("unet", gl.REPO_LIGHTNING, gl.ARQUIVO_UNET)
+    assert chamadas[2] == ("unet", gl.REPO_LORA, gl.ARQUIVO_LORA)  # estilo livro de colorir
     padroes = chamadas[0][2]
     assert "vae/diffusion_pytorch_model.fp16.safetensors" in padroes
     assert not any(p.startswith("unet/diffusion") for p in padroes)  # o UNet vem do Lightning

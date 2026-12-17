@@ -130,20 +130,15 @@ def _carregar_pipeline() -> Any:
         pesos[k] = pesos[k].to(tipo)
     unet.load_state_dict(pesos, assign=True)
     del pesos
-    extras = {}
-    if dispositivo == "cpu":
-        # no processador, tudo em fp32 passa dos 14 GB de memória; os codificadores de texto (usados uma vez por página)
-        # ficam em bf16 e o resto em fp32 cabe em ~12 GB (as máquinas do GitHub têm 16 GB)
-        from transformers import CLIPTextModel, CLIPTextModelWithProjection
-        meia = torch.bfloat16
-        extras["text_encoder"] = CLIPTextModel.from_pretrained(
-            MODELO_BASE, subfolder="text_encoder", torch_dtype=meia, variant="fp16", local_files_only=True)
-        extras["text_encoder_2"] = CLIPTextModelWithProjection.from_pretrained(
-            MODELO_BASE, subfolder="text_encoder_2", torch_dtype=meia, variant="fp16", local_files_only=True)
     pipe = StableDiffusionXLPipeline.from_pretrained(
-        MODELO_BASE, unet=unet, torch_dtype=tipo, variant="fp16", local_files_only=True, **extras,
+        MODELO_BASE, unet=unet, torch_dtype=tipo, variant="fp16", local_files_only=True,
     ).to(dispositivo)
+    pipe.scheduler = EulerDiscreteScheduler.from_config(pipe.scheduler.config, timestep_spacing="trailing")
+    pipe.set_progress_bar_config(disable=True)
+    _aplicar_lora(pipe)  # antes de mudar a precisão: a LoRA é fundida nos pesos e sai do caminho
     if dispositivo == "cpu":
+        # no processador, tudo em fp32 passa dos 14 GB; os codificadores de texto (usados uma vez por página) vão para
+        # bf16 e o texto chega ao UNet já convertido para fp32 (veja _texto). Cabe nas máquinas de 16 GB do GitHub.
         pipe.text_encoder.to(torch.bfloat16)
         pipe.text_encoder_2.to(torch.bfloat16)
         # decodificar 896 x 1152 de uma vez pede vários GB a mais; os nomes mudam entre versões do diffusers
@@ -152,9 +147,6 @@ def _carregar_pipeline() -> Any:
         if hasattr(pipe, "enable_attention_slicing"):
             pipe.enable_attention_slicing()
         pipe._creatorigem_processador = True
-    pipe.scheduler = EulerDiscreteScheduler.from_config(pipe.scheduler.config, timestep_spacing="trailing")
-    pipe.set_progress_bar_config(disable=True)
-    _aplicar_lora(pipe)
     return pipe
 
 
@@ -173,6 +165,8 @@ def _aplicar_lora(pipe: Any) -> bool:
         return False
     pipe.load_lora_weights(caminho)
     pipe.fuse_lora(lora_scale=PESO_LORA)
+    if hasattr(pipe, "unload_lora_weights"):
+        pipe.unload_lora_weights()  # já está fundida nos pesos: tira as camadas extras (memória e precisão)
     return True
 
 

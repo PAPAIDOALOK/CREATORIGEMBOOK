@@ -18,6 +18,7 @@ christmas, halloween, celtic, japanese, space, food, architecture, `cute_heroes`
 | Jeito | Precisa instalar? | Precisa de chave? | Velocidade | Para quem |
 |---|---|---|---|---|
 | **1. Nuvem do GitHub** (recomendado) | Não | Não | Lenta por página, mas várias ao mesmo tempo | Quem não quer mexer no PC |
+| **1b. Kaggle** (placa de vídeo grátis) | Não | Não | Rápida: segundos por página | Quem quer livros rápidos de graça |
 | **2. No seu PC, com a interface** | Sim, uma vez (~7 GB) | Não | Rápida com placa NVIDIA; lenta sem ela | Quem gera muitos livros |
 | **3. Pollinations (pela linha de comando)** | Só o básico | Sim (grátis) | Rápida | Testes rápidos |
 
@@ -67,6 +68,34 @@ Para baixar o PDF: clique nele e depois em **Download raw file** (ícone de seta
 - As máquinas do GitHub não têm placa de vídeo: cada página leva alguns minutos, mas até 20 máquinas trabalham
   ao mesmo tempo.
 - Uma página que falhar aparece como `"ok": false` no `metadata.json`; o resto do livro sai assim mesmo.
+
+---
+
+## 1b. Gerar no Kaggle (placa de vídeo grátis, rápido)
+
+O Kaggle (do Google) empresta de graça duas placas de vídeo T4 por até 30 horas por semana, sem cartão. Com
+elas cada página leva segundos, com o mesmo estilo livro de colorir da nuvem do GitHub.
+
+### Preparar (uma vez)
+
+1. Crie a conta em https://www.kaggle.com (pode entrar com a conta Google).
+2. Verifique o telefone em **Settings → Phone verification** (sem isso o Kaggle não libera placa nem internet).
+3. Abra https://www.kaggle.com/code e clique em **New Notebook**.
+4. No menu **File → Import Notebook**, cole no campo **Link** o endereço
+   `https://github.com/PAPAIDOALOK/CREATORIGEMBOOK/blob/main/kaggle/gerar_livro.ipynb` e importe.
+5. No painel da direita, em **Session options**: **Accelerator → GPU T4 x2** e **Internet → On**.
+6. Clique em **Save Version** (no alto) para o caderno ficar guardado na sua conta.
+
+### Gerar um livro
+
+1. Abra o caderno salvo em https://www.kaggle.com/code (aba **Your Work**).
+2. Na segunda célula, mude `TEMA`, `PAGINAS` e `TITULO`.
+3. Clique em **Run All**.
+4. No fim aparecem as páginas e o link do PDF. O PDF também fica na aba **Output**, à direita, para baixar.
+
+Na primeira vez de cada sessão o caderno baixa os modelos (~7 GB, uns 2 minutos no Kaggle); depois cada página
+leva poucos segundos, com as duas placas trabalhando ao mesmo tempo. Desligue a sessão (botão **Stop**) quando
+terminar, para não gastar as horas da semana.
 
 ---
 
@@ -179,7 +208,7 @@ licença declarada.
 ## Testes
 
 ```powershell
-.\venv\Scripts\python.exe -m pytest -q test_lineart_qualidade.py test_pollinations.py test_backend_local.py test_gerador_local.py test_baixar_modelos.py test_gerar_na_nuvem.py ui\test_app.py
+.\venv\Scripts\python.exe -m pytest -q test_lineart_qualidade.py test_pollinations.py test_backend_local.py test_gerador_local.py test_baixar_modelos.py test_gerar_na_nuvem.py test_rodar_no_kaggle.py ui\test_app.py
 .\venv\Scripts\python.exe -X utf8 test_expanded_coverage.py
 ```
 

@@ -279,39 +279,3 @@ def test_lora_e_de_livro_de_colorir_e_licenca_comercial():
     assert gl.ARQUIVO_LORA.endswith(".safetensors")
     assert "ColoringBookAF" in gl.GATILHO_LORA
 
-
-class Tensor:
-    def __init__(self, nome):
-        self.nome = nome
-        self.convertido = False
-
-    def float(self):
-        t = Tensor(self.nome)
-        t.convertido = True
-        return t
-
-
-class PipeProcessador(PipelineFalso):
-    """No processador os codificadores de texto ficam em bf16: o texto é codificado à parte e vai em fp32 ao UNet."""
-    _creatorigem_processador = True
-
-    def encode_prompt(self, prompt, device=None, num_images_per_prompt=1, do_classifier_free_guidance=True, **kw):
-        self.codificou = (prompt, device, do_classifier_free_guidance)
-        return Tensor("pe"), None, Tensor("pooled"), None
-
-
-def test_no_processador_codifica_o_texto_a_parte_em_fp32():
-    pipe = PipeProcessador()
-    g, _ = gerador_com(pipe)
-    g.gerar("hero", semente=1)
-    kw = pipe.chamadas[0]
-    assert "prompt" not in kw and pipe.codificou == ("hero", "cpu", False)
-    assert kw["prompt_embeds"].convertido and kw["pooled_prompt_embeds"].convertido
-    assert kw["guidance_scale"] == 0 and kw["num_inference_steps"] == gl.PASSOS
-
-
-def test_na_placa_manda_o_texto_direto():
-    pipe = PipelineFalso()
-    g, _ = gerador_com(pipe)
-    g.gerar("hero", semente=1)
-    assert pipe.chamadas[0]["prompt"] == "hero"

@@ -137,16 +137,13 @@ def _carregar_pipeline() -> Any:
     pipe.set_progress_bar_config(disable=True)
     _aplicar_lora(pipe)  # antes de mudar a precisão: a LoRA é fundida nos pesos e sai do caminho
     if dispositivo == "cpu":
-        # no processador, tudo em fp32 passa dos 14 GB; os codificadores de texto (usados uma vez por página) vão para
-        # bf16 e o texto chega ao UNet já convertido para fp32 (veja _texto). Cabe nas máquinas de 16 GB do GitHub.
-        pipe.text_encoder.to(torch.bfloat16)
-        pipe.text_encoder_2.to(torch.bfloat16)
+        # no processador fica tudo em fp32 (~14 GB; o diffusers devolve o texto na precisão dos codificadores, então
+        # misturar precisões quebra o UNet). Nas máquinas do GitHub o workflow liga swap de reserva.
         # decodificar 896 x 1152 de uma vez pede vários GB a mais; os nomes mudam entre versões do diffusers
         if hasattr(pipe.vae, "enable_tiling"):
             pipe.vae.enable_tiling()
         if hasattr(pipe, "enable_attention_slicing"):
             pipe.enable_attention_slicing()
-        pipe._creatorigem_processador = True
     return pipe
 
 
@@ -190,16 +187,6 @@ def _falta_de_memoria(e: BaseException) -> bool:
     return type(e).__name__ == "OutOfMemoryError" or "out of memory" in str(e).lower()
 
 
-def _texto(pipe: Any, prompt: str) -> dict:
-    """Na placa, o texto vai direto. No processador os codificadores de texto ficam em bf16 (economia de memória):
-    o texto é codificado à parte e entregue ao UNet (fp32) já convertido."""
-    if not getattr(pipe, "_creatorigem_processador", False):
-        return {"prompt": prompt}
-    pe, _, pooled, _ = pipe.encode_prompt(prompt=prompt, device="cpu", num_images_per_prompt=1,
-                                          do_classifier_free_guidance=False)
-    return {"prompt_embeds": pe.float(), "pooled_prompt_embeds": pooled.float()}
-
-
 class GeradorLocal:
     """Gera páginas na placa; carrega o pipeline na primeira página e reaproveita nas seguintes."""
 
@@ -231,7 +218,7 @@ class GeradorLocal:
             raise ErroGeradorLocal(f"Não deu para carregar o gerador local: {e}") from e
         if semente is None:
             semente = random.randrange(2**31)
-        args = dict(width=LARGURA, height=ALTURA, num_inference_steps=PASSOS, guidance_scale=0, **_texto(pipe, prompt))
+        args = dict(prompt=prompt, width=LARGURA, height=ALTURA, num_inference_steps=PASSOS, guidance_scale=0)
         faltou_memoria = False
         try:
             imagem = pipe(generator=_criar_gerador(semente), **args).images[0]

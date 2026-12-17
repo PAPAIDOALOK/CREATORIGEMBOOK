@@ -151,3 +151,85 @@ def test_hf_home_aponta_para_modelos(monkeypatch):
     gl.preparar_ambiente()
     assert os.environ["HF_HOME"] == str(gl.PASTA_MODELOS)
     assert gl.PASTA_MODELOS.name == "modelos"
+
+
+def test_importar_ja_define_hf_home_antes_de_qualquer_biblioteca():
+    # o huggingface_hub lê o HF_HOME uma vez só, quando é importado: o gerador_local precisa defini-lo ao ser importado
+    import subprocess
+    codigo = "import os; import gerador_local as gl; print(os.environ['HF_HOME'] == str(gl.PASTA_MODELOS))"
+    env = {**os.environ, "HF_HOME": "C:/outro/lugar"}
+    r = subprocess.run([sys.executable, "-c", codigo], cwd=os.path.dirname(gl.__file__), env=env,
+                       capture_output=True, text=True)
+    assert r.stdout.strip() == "True", r.stderr
+
+
+def test_erro_ao_carregar_vira_erro_do_gerador():
+    def carregar():
+        raise RuntimeError("arquivo corrompido")
+
+    with pytest.raises(gl.ErroGeradorLocal, match="arquivo corrompido"):
+        gl.GeradorLocal(carregar=carregar).gerar("a")
+
+
+def test_situacao_nao_importa_torch(monkeypatch, tmp_path):
+    # a aba Status chama situacao() a cada segundo: nada de importar torch nem abrir a placa no servidor
+    monkeypatch.setattr(gl, "PASTA_MODELOS", tmp_path)
+    monkeypatch.setattr(gl, "_info_da_placa", lambda: ("NVIDIA GeForce RTX 3060", 12.0))
+    import builtins
+    importados = []
+    original = builtins.__import__
+
+    def vigia(nome, *a, **k):
+        importados.append(nome)
+        return original(nome, *a, **k)
+
+    monkeypatch.setattr(builtins, "__import__", vigia)
+    gl.situacao()
+    assert not [n for n in importados if n.split(".")[0] in ("torch", "diffusers", "huggingface_hub")]
+
+
+def test_placa_pelo_nvidia_smi(monkeypatch):
+    class R:
+        returncode = 0
+        stdout = "NVIDIA GeForce RTX 3060, 12288\n"
+
+    monkeypatch.setattr(gl.subprocess, "run", lambda *a, **k: R())
+    gl._consultar_placa.cache_clear()
+    assert gl._consultar_placa() == ("NVIDIA GeForce RTX 3060", 12.0)
+
+
+def test_sem_nvidia_smi_sem_placa(monkeypatch):
+    def nao_existe(*a, **k):
+        raise FileNotFoundError("nvidia-smi")
+
+    monkeypatch.setattr(gl.subprocess, "run", nao_existe)
+    gl._consultar_placa.cache_clear()
+    assert gl._consultar_placa() == (None, None)
+    gl._consultar_placa.cache_clear()
+
+
+def test_nova_tentativa_acontece_fora_do_except():
+    # a exceção da falta de memória (com os tensores da tentativa que falhou) já foi solta quando tenta de novo
+    pipe = PipelineFalso(falhas_de_memoria=1)
+    dentro_do_except = []
+    original = pipe.__call__
+
+    def chamar(**kw):
+        dentro_do_except.append(sys.exc_info()[0] is not None)
+        return original(**kw)
+
+    pipe.__call__ = chamar
+    g = gl.GeradorLocal(carregar=lambda: chamar_como_pipe(pipe, chamar))
+    g.gerar("a")
+    assert dentro_do_except == [False, False]
+
+
+def chamar_como_pipe(pipe, chamar):
+    class Envelope:
+        def __call__(self, **kw):
+            return chamar(**kw)
+
+        def enable_model_cpu_offload(self):
+            pipe.enable_model_cpu_offload()
+
+    return Envelope()

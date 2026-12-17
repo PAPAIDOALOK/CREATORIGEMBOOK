@@ -467,6 +467,9 @@ class ColoringBookGenerator:
         except gerador_local.ErroGeradorLocal as e:
             logger.error(f"  {e}")
             return None
+        except Exception as e:  # noqa: BLE001 - erro inesperado perde só esta página, nunca o livro
+            logger.error(f"  Erro inesperado no gerador local: {e}")
+            return None
 
     def generate_image_pollinations(self, prompt: str, size: tuple = (1024, 1024)) -> Optional[bytes]:
         """Generate a coloring page using Pollinations.ai (completely free, no API key)."""

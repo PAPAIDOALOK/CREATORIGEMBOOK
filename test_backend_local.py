@@ -64,8 +64,24 @@ def test_semente_vai_para_o_metadata(monkeypatch, tmp_path):
     assert meta["pages_data"][0]["seed"] == 4242
 
 
-def test_check_local_sai_1_sem_modelos(tmp_path):
-    r = subprocess.run([sys.executable, "-X", "utf8", "coloring_book_generator.py", "--check-local"],
-                       cwd=RAIZ, capture_output=True, text=True, encoding="utf-8")
-    assert r.returncode == 1  # aqui não há torch nem placa
-    assert "mensagem" in r.stdout and "pronto: False" in r.stdout
+def test_check_local_sai_1_quando_nao_esta_pronto(monkeypatch, capsys):
+    monkeypatch.setattr(gl, "situacao", lambda: {"pronto": False, "mensagem": gl.MSG_SEM_MODELOS})
+    monkeypatch.setattr(sys, "argv", ["coloring_book_generator.py", "--check-local"])
+    with pytest.raises(SystemExit) as fim:
+        cbg.main()
+    assert fim.value.code == 1
+    assert gl.MSG_SEM_MODELOS in capsys.readouterr().out
+
+
+def test_check_local_sai_0_quando_pronto(monkeypatch):
+    monkeypatch.setattr(gl, "situacao", lambda: {"pronto": True, "mensagem": None})
+    monkeypatch.setattr(sys, "argv", ["coloring_book_generator.py", "--check-local"])
+    with pytest.raises(SystemExit) as fim:
+        cbg.main()
+    assert fim.value.code == 0
+
+
+def test_erro_inesperado_no_gerador_local_vira_none(monkeypatch, tmp_path):
+    monkeypatch.setattr(cbg, "_gerador_local", lambda: LocalFalso(RuntimeError("CUDA error: no kernel image")))
+    gen = cbg.ColoringBookGenerator(output_dir=str(tmp_path), backend="local")
+    assert gen.generate_image_local("hero") is None

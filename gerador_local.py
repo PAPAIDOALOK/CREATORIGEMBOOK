@@ -6,10 +6,13 @@ SDXL-Lightning (openrail++), as duas permitem vender as imagens.
 """
 from __future__ import annotations
 
+import functools
+import importlib.util
 import io
 import logging
 import os
 import random
+import subprocess
 from pathlib import Path
 from typing import Any, Callable, Optional
 
@@ -32,31 +35,48 @@ class ErroGeradorLocal(Exception):
 
 
 def preparar_ambiente() -> None:
-    """Faz o Hugging Face guardar e ler os modelos em `modelos/` (antes de importar diffusers)."""
+    """Faz o Hugging Face guardar e ler os modelos em `modelos/`. Precisa vir ANTES de importar diffusers ou
+    huggingface_hub: eles leem o HF_HOME uma vez só, ao serem importados. Por isso roda já ao importar este módulo."""
     os.environ["HF_HOME"] = str(PASTA_MODELOS)
 
 
+preparar_ambiente()
+
+
 def _bibliotecas_instaladas() -> bool:
-    try:
-        import torch  # noqa: F401
-        import diffusers  # noqa: F401
-    except ImportError:
-        return False
+    """Só procura as bibliotecas, sem importar (importar o torch leva segundos e a aba Status chama isto toda hora)."""
+    for nome in ("torch", "diffusers", "huggingface_hub"):
+        try:
+            if importlib.util.find_spec(nome) is None:
+                return False
+        except (ImportError, ValueError):
+            return False
     return True
 
 
-def _info_da_placa() -> tuple[Optional[str], Optional[float]]:
-    """Nome e memória (GB) da placa NVIDIA, ou (None, None) sem CUDA."""
-    import torch
-
-    if not torch.cuda.is_available():
+@functools.lru_cache(maxsize=1)
+def _consultar_placa() -> tuple[Optional[str], Optional[float]]:
+    """Nome e memória (GB) da placa NVIDIA pelo nvidia-smi (vem com o driver), sem abrir a placa neste processo."""
+    try:
+        r = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"],
+                           capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
         return None, None
-    p = torch.cuda.get_device_properties(0)
-    return p.name, round(p.total_memory / 1024**3, 1)
+    linha = r.stdout.strip().splitlines()[0] if r.returncode == 0 and r.stdout.strip() else ""
+    try:
+        nome, mib = [x.strip() for x in linha.split(",")]
+        return nome, round(float(mib) / 1024, 1)
+    except ValueError:
+        return None, None
+
+
+def _info_da_placa() -> tuple[Optional[str], Optional[float]]:
+    return _consultar_placa()
 
 
 def situacao() -> dict:
-    """Se o gerador local está pronto e, se não, o motivo, na ordem: bibliotecas, placa, modelos."""
+    """Se o gerador local está pronto e, se não, o motivo, na ordem: bibliotecas, placa, modelos. Não importa torch."""
+    preparar_ambiente()
     s = {"bibliotecas": False, "placa": None, "memoria_gb": None, "modelos": False, "pronto": False, "mensagem": None}
     s["modelos"] = (PASTA_MODELOS / "PRONTO").exists()
     if not _bibliotecas_instaladas():
@@ -98,6 +118,16 @@ def _criar_gerador(semente: int) -> Any:
     return torch.Generator("cpu").manual_seed(semente)
 
 
+def _liberar_memoria_da_placa() -> None:
+    try:
+        import gc
+        import torch
+        gc.collect()
+        torch.cuda.empty_cache()
+    except Exception:  # noqa: BLE001 - sem torch (testes) ou sem placa: nada a liberar
+        pass
+
+
 def _falta_de_memoria(e: BaseException) -> bool:
     return type(e).__name__ == "OutOfMemoryError" or "out of memory" in str(e).lower()
 
@@ -122,17 +152,29 @@ class GeradorLocal:
         return self._pipe
 
     def gerar(self, prompt: str, semente: Optional[int] = None) -> tuple[bytes, int]:
-        """A página em PNG (896 x 1152) e a semente usada (sorteada quando `semente` é None)."""
-        pipe = self._pipeline()
+        """A página em PNG (896 x 1152) e a semente usada (sorteada quando `semente` é None).
+
+        Qualquer falha (ao carregar ou ao gerar) vira ErroGeradorLocal: quem chama perde só esta página."""
+        try:
+            pipe = self._pipeline()
+        except ErroGeradorLocal:
+            raise
+        except Exception as e:  # noqa: BLE001 - arquivo faltando ou corrompido, versão errada, placa sem memória...
+            raise ErroGeradorLocal(f"Não deu para carregar o gerador local: {e}") from e
         if semente is None:
             semente = random.randrange(2**31)
         args = dict(prompt=prompt, width=LARGURA, height=ALTURA, num_inference_steps=PASSOS, guidance_scale=0)
+        faltou_memoria = False
         try:
             imagem = pipe(generator=_criar_gerador(semente), **args).images[0]
         except Exception as e:  # noqa: BLE001 - só a falta de memória tem segunda chance
             if not _falta_de_memoria(e):
                 raise ErroGeradorLocal(f"Erro no gerador local: {e}") from e
+            faltou_memoria = True
+        if faltou_memoria:
+            # já fora do except: a exceção (e os tensores da tentativa que falhou) foi solta antes de tentar de novo
             logger.warning("  Pouca memória na placa: tentando de novo com parte do modelo na memória do computador")
+            _liberar_memoria_da_placa()
             pipe.enable_model_cpu_offload()
             try:
                 imagem = pipe(generator=_criar_gerador(semente), **args).images[0]

@@ -60,9 +60,25 @@ Flags principais (do `--help` do próprio script): `--theme` (tema), `--pages N`
 
 Outros scripts do repositório (**não testados** nesta máquina): `batch_generator.py` (vários livros), `complete_book_workflow.py` (fluxo completo), `cover_generator.py` / `generate_covers.py` (capas).
 
+## Gerador local (sem API) — o padrão
+
+As páginas são geradas **na placa NVIDIA deste computador**, com Stable Diffusion XL base 1.0 + SDXL-Lightning
+(8 passos): sem chave, sem limite, sem espera e sem logo de terceiros, uns segundos por página. As duas licenças
+(openrail++) permitem vender as imagens. A interface usa só este gerador.
+
+**Instalar (uma vez):** dê dois cliques em `instalar-gerador-local.bat`. Ele instala o PyTorch para NVIDIA (CUDA 12.6)
+e as bibliotecas no `venv`, baixa uns **7 GB** de modelos para `modelos\` (fora do git) e confere tudo. Se a
+internet cair no meio, rode de novo: o que já baixou não baixa outra vez. Depois, `reiniciar-interface.bat`.
+
+**Conferir:** `.\venv\Scripts\python.exe -X utf8 coloring_book_generator.py --check-local` (sai com 0 quando está
+pronto). A aba **Status** da interface mostra a mesma coisa, com o nome e a memória da placa.
+
+Se der erro de driver no passo do PyTorch, atualize o driver da NVIDIA (GeForce Experience ou nvidia.com) e rode o
+instalador de novo.
+
 ## Pollinations: espera, novas tentativas e chave gratuita
 
-Sem chave, o Pollinations aceita **um pedido a cada 45 segundos** (por internet) e recusa os outros com o erro 402. O
+Pelo CLI ainda dá para usar o Pollinations (`--backend pollinations`). Sem chave, ele aceita **um pedido a cada 45 segundos** (por internet) e recusa os outros com o erro 402. O
 gerador espera esse tempo entre as páginas e tenta cada página até **5 vezes**, respeitando o "tente de novo em X
 segundos" que o Pollinations manda. Por isso um livro de 30 páginas sem chave leva cerca de **25 minutos**, e as
 imagens saem com o pequeno logo deles.
@@ -107,7 +123,7 @@ Quatro abas:
 - **Testes** — roda os 3 scripts da suíte acima pela interface (mesmos comandos, com `-X utf8`) e mostra ✅/❌ com a saída.
 - **Status** — fila (livre/ocupada), último trabalho, resultado (`exit 0`) e log rolante (erros `503`, avisos de DPI).
 
-Notas: o servidor escuta **só na sua máquina** (`127.0.0.1`); a fila fica **em memória** (reiniciou o servidor, zerou); só roda **uma geração/teste por vez** (evita rate-limit do Pollinations); a geração usa o mesmo backend `pollinations` do CLI. Validado de ponta a ponta em 2026-12-17: geração real de 1 página pela interface → `exit 0` → livro com PDF na galeria.
+Notas: o servidor escuta **só na sua máquina** (`127.0.0.1`); a fila fica **em memória** (reiniciou o servidor, zerou); só roda **uma geração/teste por vez** (evita rate-limit do Pollinations); a geração usa o gerador local (veja acima). Validado de ponta a ponta em 2026-12-17: geração real de 1 página pela interface → `exit 0` → livro com PDF na galeria.
 
 Testes da própria interface:
 

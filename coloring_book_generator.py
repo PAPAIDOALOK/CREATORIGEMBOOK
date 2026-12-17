@@ -378,8 +378,48 @@ except Exception as e:
 # --- Conversão para traço -------------------------------------------------------------------
 # Largura mínima do traço na página final (pixels a 300 dpi) para cada método.
 LARGURA_TRACO = {"enhanced": 11, "standard": 7, "detailed": 4}
+# Desenho que já vem como traço (pouco cinza): só limpa e engrossa linhas finas demais (pixels a 300 dpi)
+LARGURA_TRACO_PRONTO = {"enhanced": 6, "standard": 5, "detailed": 3}
+LIMITE_MEIOS_TONS = 0.30  # fração de pixels cinza (nem branco nem preto) abaixo da qual o desenho pode ser traço
+LIMITE_AREAS_CINZA = 0.01  # ...e quase nenhuma área cinza larga (pintura ou sombra)
 TONS = 4  # quantos tons de cinza separam as regiões do desenho
 MARGEM_PAGINA_POL = 0.5  # área livre em volta do desenho (a KDP pede no mínimo 0,375 pol)
+
+
+def _encaixar(largura: int, altura: int, target_size: tuple):
+    """Tamanho e posição do desenho na página: sem esticar, com a margem de MARGEM_PAGINA_POL."""
+    pag_l, pag_a = target_size
+    margem = int(round(MARGEM_PAGINA_POL * 300 * pag_l / 2550))
+    fator = min((pag_l - 2 * margem) / largura, (pag_a - 2 * margem) / altura)
+    novo_l, novo_a = max(1, int(round(largura * fator))), max(1, int(round(altura * fator)))
+    return novo_l, novo_a, (pag_l - novo_l) // 2, (pag_a - novo_a) // 2
+
+
+def _traco_pronto(cinza, method: str, target_size: tuple):
+    """Desenho que já é traço: amplia suave, separa preto e branco, tira sujeira e engrossa só linhas finas demais."""
+    import cv2
+    import numpy as np
+
+    altura, largura = cinza.shape
+    novo_l, novo_a, x0, y0 = _encaixar(largura, altura, target_size)
+    grande = cv2.resize(cinza, (novo_l, novo_a), interpolation=cv2.INTER_CUBIC)
+    otsu, _ = cv2.threshold(grande, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    limite = min(max(otsu, 110), 170)
+    tinta = (grande < limite).astype(np.uint8)
+    # sujeira: pontinhos soltos menores que ~1 mm²
+    n, rot, stats, _ = cv2.connectedComponentsWithStats(tinta, connectivity=8)
+    manter = np.zeros(n, bool)
+    manter[1:] = stats[1:, cv2.CC_STAT_AREA] >= 120
+    tinta = manter[rot].astype(np.uint8)
+    alvo = LARGURA_TRACO_PRONTO.get(method, LARGURA_TRACO_PRONTO["standard"])
+    disco = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (alvo, alvo))
+    finas = tinta & (1 - cv2.morphologyEx(tinta, cv2.MORPH_OPEN, disco))
+    tinta = tinta | cv2.dilate(finas, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3)))
+    tinta = (cv2.GaussianBlur(tinta * 255, (0, 0), 1.0) >= 128).astype(np.uint8)
+    pag_l, pag_a = target_size
+    pagina = np.full((pag_a, pag_l), 255, np.uint8)
+    pagina[y0:y0 + novo_a, x0:x0 + novo_l][tinta > 0] = 0
+    return pagina
 
 
 def extrair_traco(img, method: str = "enhanced", target_size: tuple = (2550, 3300)):
@@ -400,6 +440,16 @@ def extrair_traco(img, method: str = "enhanced", target_size: tuple = (2550, 330
         img = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
     altura, largura = img.shape[:2]
     escala_px = max(altura, largura) / 1024.0  # 1.0 para uma imagem de ~1024 px
+
+    # 0. A IA já entregou traço pronto (fundo branco, linhas pretas, quase nada de cinza)? Então só limpa:
+    #    separar por tons estragaria o desenho (borra hachuras e detalhes finos).
+    #    No traço, o cinza é só a borda suave das linhas e hachuras finas; áreas cinza largas (pintura, sombra)
+    #    sobrevivem a uma erosão de 9 px e mandam para o caminho dos tons.
+    cinza_original = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    meio = ((cinza_original > 60) & (cinza_original < 200)).astype(np.uint8)
+    areas_cinza = cv2.erode(meio, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
+    if meio.mean() < LIMITE_MEIOS_TONS and areas_cinza.mean() < LIMITE_AREAS_CINZA:
+        return _traco_pronto(cinza_original, method, target_size)
 
     # 1. Separa a imagem em poucos tons (preto, cinzas, branco). Desenho só de traço ou com sombra,
     #    as áreas de mesmo tom viram regiões; a linha da página nasce da borda entre elas.

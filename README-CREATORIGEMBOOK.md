@@ -162,8 +162,10 @@ Nunca cole a chave em conversas ou no código: só no arquivo.
 
 1. **Desenho:** SDXL base 1.0 + SDXL-Lightning (8 passos) + o estilo **ColoringBook.Redmond V2**, com o pedido
    "só traço, sem sombra, sem preenchimento preto".
-2. **Traço:** a imagem é separada em poucos tons; a borda entre eles vira linha. Linhas finas e pupilas ficam
-   cheias, manchas pretas grandes viram só contorno. Sujeira é removida e as linhas finas são engrossadas.
+2. **Traço:** quando a IA já entrega o desenho em traço (o normal, com o estilo livro de colorir), o programa só
+   limpa: separa preto e branco, tira sujeira e engrossa linhas finas demais, mantendo hachuras e detalhes. Quando
+   vem um desenho sombreado, a imagem é separada em poucos tons e a borda entre eles vira linha (manchas pretas
+   grandes viram só contorno).
 3. **Página:** o desenho entra em 8,5 × 11 pol a 300 DPI **sem esticar**, com 0,5 pol de margem branca
    (a KDP pede no mínimo 0,375 pol).
 4. **PDF:** página de título + uma página de colorir por folha.

@@ -122,3 +122,26 @@ if __name__ == "__main__":
                 falhas += 1
                 print(f"  FALHOU {nome}: {e}")
     sys.exit(1 if falhas else 0)
+
+
+def desenho_ja_em_traco(lado=1024):
+    """Como a IA desenha com o estilo livro de colorir: fundo branco, linhas pretas e hachuras finas."""
+    img = np.full((lado, lado), 255, np.uint8)
+    cv2.circle(img, (lado // 2, lado // 2), lado // 3, 0, 4, cv2.LINE_AA)
+    for k in range(12):  # hachura: 12 linhas finas paralelas, 8 px uma da outra
+        y = lado // 2 - 48 + 8 * k
+        cv2.line(img, (lado // 2 - 120, y), (lado // 2 + 120, y), 0, 2, cv2.LINE_AA)
+    ok, buf = cv2.imencode(".png", cv2.cvtColor(img, cv2.COLOR_GRAY2BGR))
+    return buf.tobytes()
+
+
+def test_desenho_ja_em_traco_mantem_os_detalhes():
+    gen = ColoringBookGenerator(force_lineart=True)
+    dados = gen.convert_to_coloring_page(desenho_ja_em_traco(), method="enhanced", target_size=ALVO)
+    p = cv2.imdecode(np.frombuffer(dados, np.uint8), cv2.IMREAD_GRAYSCALE)
+    tinta = (p < 128).astype(np.uint8)
+    # a coluna no meio cruza as 12 linhas da hachura: elas continuam separadas (não viram uma mancha)
+    coluna = tinta[:, ALVO[0] // 2]
+    faixas = int(np.count_nonzero(np.diff(coluna.astype(np.int8)) == 1))
+    assert faixas >= 12 + 2, f"hachura borrada: {faixas} faixas"
+    assert set(np.unique(p)) <= {0, 255}

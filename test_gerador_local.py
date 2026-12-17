@@ -1,0 +1,153 @@
+"""Testes do gerador local (SDXL + Lightning) sem placa e sem rede: o pipeline é falso.
+
+Rodar: .\\venv\\Scripts\\python.exe -m pytest -q test_gerador_local.py
+"""
+import io
+import os
+import sys
+
+import pytest
+from PIL import Image
+
+import gerador_local as gl
+
+
+class OutOfMemoryError(RuntimeError):
+    """Mesmo nome da exceção do torch.cuda: é pelo nome que o gerador reconhece a falta de memória."""
+
+
+class PipelineFalso:
+    def __init__(self, falhas_de_memoria=0):
+        self.chamadas = []
+        self.offload = False
+        self.falhas = falhas_de_memoria
+
+    def enable_model_cpu_offload(self):
+        self.offload = True
+
+    def __call__(self, **kw):
+        self.chamadas.append(kw)
+        if self.falhas > 0:
+            self.falhas -= 1
+            raise OutOfMemoryError("CUDA out of memory")
+
+        class Saida:
+            images = [Image.new("RGB", (kw["width"], kw["height"]), "white")]
+
+        return Saida()
+
+
+class GeradorDeSementeFalso:
+    def __init__(self, s):
+        self.s = s
+
+    def initial_seed(self):
+        return self.s
+
+
+@pytest.fixture(autouse=True)
+def sem_torch_nos_testes(monkeypatch):
+    # aqui não há torch: a semente vira um objeto falso com o mesmo initial_seed() do torch.Generator
+    monkeypatch.setattr(gl, "_criar_gerador", GeradorDeSementeFalso)
+
+
+def gerador_com(pipe):
+    cargas = []
+
+    def carregar():
+        cargas.append(1)
+        return pipe
+
+    return gl.GeradorLocal(carregar=carregar), cargas
+
+
+def test_gera_png_896x1152_com_8_passos_e_guidance_0():
+    pipe = PipelineFalso()
+    g, _ = gerador_com(pipe)
+    png, semente = g.gerar("cute hero")
+    im = Image.open(io.BytesIO(png))
+    assert im.format == "PNG" and im.size == (896, 1152)
+    kw = pipe.chamadas[0]
+    assert kw["prompt"] == "cute hero"
+    assert (kw["width"], kw["height"]) == (gl.LARGURA, gl.ALTURA) == (896, 1152)
+    assert kw["num_inference_steps"] == gl.PASSOS == 8
+    assert kw["guidance_scale"] == 0
+    assert isinstance(semente, int)
+
+
+def test_carrega_uma_vez_so():
+    g, cargas = gerador_com(PipelineFalso())
+    g.gerar("a")
+    g.gerar("b")
+    assert len(cargas) == 1
+
+
+def test_semente_fixa_repete_e_semente_none_sorteia():
+    pipe = PipelineFalso()
+    g, _ = gerador_com(pipe)
+    _, s1 = g.gerar("a", semente=1234)
+    assert s1 == 1234
+    assert pipe.chamadas[0]["generator"].initial_seed() == 1234
+    sementes = {g.gerar("a")[1] for _ in range(5)}
+    assert len(sementes) > 1
+
+
+def test_falta_de_memoria_liga_offload_e_tenta_de_novo():
+    pipe = PipelineFalso(falhas_de_memoria=1)
+    g, _ = gerador_com(pipe)
+    png, _ = g.gerar("a")
+    assert pipe.offload is True
+    assert len(pipe.chamadas) == 2
+    assert png.startswith(b"\x89PNG")
+
+
+def test_segunda_falta_de_memoria_vira_erro():
+    g, _ = gerador_com(PipelineFalso(falhas_de_memoria=2))
+    with pytest.raises(gl.ErroGeradorLocal):
+        g.gerar("a")
+
+
+def test_sem_torch_situacao_diz_sem_bibliotecas(monkeypatch):
+    monkeypatch.setitem(sys.modules, "torch", None)  # import torch passa a falhar
+    s = gl.situacao()
+    assert s["bibliotecas"] is False and s["pronto"] is False
+    assert s["mensagem"] == gl.MSG_SEM_BIBLIOTECAS
+
+
+def test_sem_marca_pronto_nao_carrega(monkeypatch, tmp_path):
+    monkeypatch.setattr(gl, "PASTA_MODELOS", tmp_path)
+    monkeypatch.setattr(gl, "_info_da_placa", lambda: ("NVIDIA GeForce RTX 3060", 12.0))
+    monkeypatch.setattr(gl, "_bibliotecas_instaladas", lambda: True)
+    s = gl.situacao()
+    assert s["modelos"] is False and s["mensagem"] == gl.MSG_SEM_MODELOS
+    carregou = []
+    monkeypatch.setattr(gl, "_carregar_pipeline", lambda: carregou.append(1))
+    with pytest.raises(gl.ErroGeradorLocal, match="Modelos não baixados"):
+        gl.GeradorLocal().gerar("a")
+    assert carregou == []
+
+
+def test_sem_placa_mensagem(monkeypatch, tmp_path):
+    monkeypatch.setattr(gl, "PASTA_MODELOS", tmp_path)
+    (tmp_path / "PRONTO").write_text("ok", encoding="utf-8")
+    monkeypatch.setattr(gl, "_bibliotecas_instaladas", lambda: True)
+    monkeypatch.setattr(gl, "_info_da_placa", lambda: (None, None))
+    s = gl.situacao()
+    assert s["placa"] is None and s["pronto"] is False and s["mensagem"] == gl.MSG_SEM_PLACA
+
+
+def test_tudo_pronto(monkeypatch, tmp_path):
+    monkeypatch.setattr(gl, "PASTA_MODELOS", tmp_path)
+    (tmp_path / "PRONTO").write_text("ok", encoding="utf-8")
+    monkeypatch.setattr(gl, "_bibliotecas_instaladas", lambda: True)
+    monkeypatch.setattr(gl, "_info_da_placa", lambda: ("NVIDIA GeForce RTX 3060", 12.0))
+    s = gl.situacao()
+    assert s == {"bibliotecas": True, "placa": "NVIDIA GeForce RTX 3060", "memoria_gb": 12.0,
+                 "modelos": True, "pronto": True, "mensagem": None}
+
+
+def test_hf_home_aponta_para_modelos(monkeypatch):
+    monkeypatch.setenv("HF_HOME", "C:/outro/lugar")
+    gl.preparar_ambiente()
+    assert os.environ["HF_HOME"] == str(gl.PASTA_MODELOS)
+    assert gl.PASTA_MODELOS.name == "modelos"

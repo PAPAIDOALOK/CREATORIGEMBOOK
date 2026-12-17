@@ -1,9 +1,0 @@
-output/
-*.pyc
-__pycache__/
-.env
-venv/
-*.log
-.DS_Store
-pollinations_token.txt
-modelos/

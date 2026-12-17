@@ -114,13 +114,13 @@ function finishPill(job) {
   }
 }
 
-function stopPolling(re-enable) {
+function stopPolling(reenable) {
   if (pollTimer) {
     clearInterval(pollTimer);
     pollTimer = null;
   }
   pollFailures = 0;
-  if (re-enable) setButtonsEnabled(true);
+  if (reenable) setButtonsEnabled(true);
 }
 
 function startPolling() {

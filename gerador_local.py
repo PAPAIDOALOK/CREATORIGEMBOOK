@@ -123,12 +123,32 @@ def _carregar_pipeline() -> Any:
         logger.info("  Sem placa NVIDIA: gerando no processador (mais devagar)")
         torch.set_num_threads(max(1, os.cpu_count() or 1))
     config = UNet2DConditionModel.load_config(MODELO_BASE, subfolder="unet", local_files_only=True)
-    unet = UNet2DConditionModel.from_config(config).to(dispositivo, tipo)
+    with torch.device("meta"):  # sem alocar memória: os pesos de verdade entram no load_state_dict(assign=True)
+        unet = UNet2DConditionModel.from_config(config)
     pesos = load_file(hf_hub_download(REPO_LIGHTNING, ARQUIVO_UNET, local_files_only=True), device=dispositivo)
-    unet.load_state_dict({k: v.to(tipo) for k, v in pesos.items()})
+    for k in list(pesos):  # converte um por um: nunca ficam as duas cópias inteiras na memória
+        pesos[k] = pesos[k].to(tipo)
+    unet.load_state_dict(pesos, assign=True)
+    del pesos
+    extras = {}
+    if dispositivo == "cpu":
+        # no processador, tudo em fp32 passa dos 14 GB de memória; os codificadores de texto (usados uma vez por página)
+        # ficam em bf16 e o resto em fp32 cabe em ~12 GB (as máquinas do GitHub têm 16 GB)
+        from transformers import CLIPTextModel, CLIPTextModelWithProjection
+        meia = torch.bfloat16
+        extras["text_encoder"] = CLIPTextModel.from_pretrained(
+            MODELO_BASE, subfolder="text_encoder", torch_dtype=meia, variant="fp16", local_files_only=True)
+        extras["text_encoder_2"] = CLIPTextModelWithProjection.from_pretrained(
+            MODELO_BASE, subfolder="text_encoder_2", torch_dtype=meia, variant="fp16", local_files_only=True)
     pipe = StableDiffusionXLPipeline.from_pretrained(
-        MODELO_BASE, unet=unet, torch_dtype=tipo, variant="fp16", local_files_only=True,
+        MODELO_BASE, unet=unet, torch_dtype=tipo, variant="fp16", local_files_only=True, **extras,
     ).to(dispositivo)
+    if dispositivo == "cpu":
+        pipe.text_encoder.to(torch.bfloat16)
+        pipe.text_encoder_2.to(torch.bfloat16)
+        pipe.enable_vae_tiling()  # decodificar 896 x 1152 de uma vez pede vários GB a mais
+        pipe.enable_attention_slicing()
+        pipe._creatorigem_processador = True
     pipe.scheduler = EulerDiscreteScheduler.from_config(pipe.scheduler.config, timestep_spacing="trailing")
     pipe.set_progress_bar_config(disable=True)
     _aplicar_lora(pipe)
@@ -173,6 +193,16 @@ def _falta_de_memoria(e: BaseException) -> bool:
     return type(e).__name__ == "OutOfMemoryError" or "out of memory" in str(e).lower()
 
 
+def _texto(pipe: Any, prompt: str) -> dict:
+    """Na placa, o texto vai direto. No processador os codificadores de texto ficam em bf16 (economia de memória):
+    o texto é codificado à parte e entregue ao UNet (fp32) já convertido."""
+    if not getattr(pipe, "_creatorigem_processador", False):
+        return {"prompt": prompt}
+    pe, _, pooled, _ = pipe.encode_prompt(prompt=prompt, device="cpu", num_images_per_prompt=1,
+                                          do_classifier_free_guidance=False)
+    return {"prompt_embeds": pe.float(), "pooled_prompt_embeds": pooled.float()}
+
+
 class GeradorLocal:
     """Gera páginas na placa; carrega o pipeline na primeira página e reaproveita nas seguintes."""
 
@@ -204,7 +234,7 @@ class GeradorLocal:
             raise ErroGeradorLocal(f"Não deu para carregar o gerador local: {e}") from e
         if semente is None:
             semente = random.randrange(2**31)
-        args = dict(prompt=prompt, width=LARGURA, height=ALTURA, num_inference_steps=PASSOS, guidance_scale=0)
+        args = dict(width=LARGURA, height=ALTURA, num_inference_steps=PASSOS, guidance_scale=0, **_texto(pipe, prompt))
         faltou_memoria = False
         try:
             imagem = pipe(generator=_criar_gerador(semente), **args).images[0]

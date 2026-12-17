@@ -98,9 +98,15 @@ jobs:
       - run: |
           pip install -q torch --index-url https://download.pytorch.org/whl/cpu
           pip install -q -r requirements.txt -r requirements-local.txt
+      - name: Mais memória de reserva (swap)
+        run: |
+          sudo swapoff -a || true
+          sudo fallocate -l 12G /mnt/swapfile && sudo chmod 600 /mnt/swapfile
+          sudo mkswap /mnt/swapfile && sudo swapon /mnt/swapfile
+          free -g
       - name: Gerar parte ${{ matrix.parte }}
         run: |
-          nproc; free -g; lscpu | grep -E "Model name|Flags" | cut -c1-300
+          nproc; lscpu | grep -E "Model name" ; lscpu | grep -oE "avx512_bf16|amx_bf16|avx512f" | sort -u
           python gerar_na_nuvem.py gerar --tema "${{ needs.planejar.outputs.tema }}" \
             --paginas ${{ needs.planejar.outputs.paginas }} --parte ${{ matrix.parte }} \
             --por-parte ${{ needs.planejar.outputs.por_parte }} --saida "saida/parte_${{ matrix.parte }}"

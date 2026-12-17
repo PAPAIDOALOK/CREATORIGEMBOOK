@@ -62,11 +62,27 @@ def create_app(output_dir: str | Path | None = None, run_cmd=None) -> Flask:
 
     @app.post("/api/generate")
     def api_generate():
-        data = request.get_json(silent=True) or {}
-        theme = str(data.get("theme", "mandalas"))
-        pages = int(data.get("pages", 30))
-        title = str(data.get("title") or "").strip()
-        method = str(data.get("lineart_method", "enhanced"))
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            return {"error": "JSON object body expected"}, 400
+
+        theme = data.get("theme", "mandalas")
+        if not isinstance(theme, str) or theme not in THEMES:
+            return {"error": "unknown theme", "valid": sorted(THEMES)}, 400
+
+        pages = data.get("pages", 30)
+        if isinstance(pages, bool) or not isinstance(pages, int) or not 1 <= pages <= 100:
+            return {"error": "pages must be an integer between 1 and 100"}, 400
+
+        title = data.get("title") or ""
+        if not isinstance(title, str):
+            return {"error": "title must be a string"}, 400
+        title = title.strip()
+
+        method = data.get("lineart_method", "enhanced")
+        if not isinstance(method, str) or method not in LINEART_METHODS:
+            return {"error": "unknown lineart_method", "valid": LINEART_METHODS}, 400
+
         argv = [
             sys.executable, "-X", "utf8", "coloring_book_generator.py",
             "--theme", theme,

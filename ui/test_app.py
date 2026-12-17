@@ -184,3 +184,36 @@ def test_unknown_suite_rejected():
     status = client.get("/api/status").get_json()
     assert status["job"] is None
     assert status["busy"] is False
+
+
+def test_generate_rejects_invalid_input():
+    def fake(argv, on_line):  # pragma: no cover - must only run for valid input
+        on_line("ok")
+        return 0
+
+    app = create_app(run_cmd=fake)
+    client = app.test_client()
+
+    # non-object bodies
+    assert client.post("/api/generate", json=[1, 2]).status_code == 400
+    assert client.post("/api/generate", data="not json").status_code == 400
+
+    # garbage / out-of-range pages
+    for bad in ["abc", "2.5", None, -5, 0, 10**9, True, [3]]:
+        resp = client.post("/api/generate", json={**GEN_BODY, "pages": bad})
+        assert resp.status_code == 400, f"pages={bad!r} must be rejected"
+
+    # unknown theme / lineart method
+    resp = client.post("/api/generate", json={**GEN_BODY, "theme": "nope"})
+    assert resp.status_code == 400
+    resp = client.post("/api/generate", json={**GEN_BODY, "lineart_method": "nope"})
+    assert resp.status_code == 400
+
+    # non-string title
+    resp = client.post("/api/generate", json={**GEN_BODY, "title": 123})
+    assert resp.status_code == 400
+
+    # nothing may have been enqueued by any of the rejects above
+    status = client.get("/api/status").get_json()
+    assert status["job"] is None
+    assert status["busy"] is False

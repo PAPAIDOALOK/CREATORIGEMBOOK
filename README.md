@@ -1,3 +1,5 @@
+> **Origem deste projeto:** cópia de [ElliottSax/coloring-books](https://github.com/ElliottSax/coloring-books), com ajustes da Origem (interface web, correções e temas novos; veja `README-CREATORIGEMBOOK.md`). O projeto original não tem licença: o código dele continua sendo do autor.
+
 # Adult Coloring Book Generator for Amazon KDP
 
 AI-powered generator for creating **professional, print-ready** adult coloring books with **clean black-and-white line art**.

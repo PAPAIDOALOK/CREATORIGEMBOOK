@@ -2,7 +2,9 @@ import json as jsonlib
 import os
 import subprocess
 import sys
+from datetime import datetime
 from pathlib import Path
+from urllib.parse import quote
 
 from flask import Flask, abort, render_template, request, send_file
 
@@ -102,7 +104,12 @@ def create_app(output_dir: str | Path | None = None, run_cmd=None) -> Flask:
 
     @app.get("/api/status")
     def api_status():
-        return app.extensions["jobs"].snapshot()
+        snapshot = app.extensions["jobs"].snapshot()
+        snapshot["system"] = {
+            "python_version": sys.version.split()[0],
+            "backend": "pollinations",
+        }
+        return snapshot
 
     @app.post("/api/tests")
     def api_tests():
@@ -141,9 +148,10 @@ def create_app(output_dir: str | Path | None = None, run_cmd=None) -> Flask:
                     {
                         "name": entry.name,
                         "title": title,
+                        "date": datetime.fromtimestamp(entry.stat().st_mtime).strftime("%Y-%m-%d %H:%M"),
                         "has_pdf": has_pdf,
-                        "thumb_url": f"/api/book/{entry.name}/thumb",
-                        "pdf_url": f"/api/book/{entry.name}/pdf",
+                        "thumb_url": f"/api/book/{quote(entry.name)}/thumb",
+                        "pdf_url": f"/api/book/{quote(entry.name)}/pdf",
                     }
                 )
         return books

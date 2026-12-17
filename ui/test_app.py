@@ -129,6 +129,15 @@ def test_books_lists_existing(books_app):
     assert book["has_pdf"] is True
     assert book["thumb_url"].endswith("/thumb")
     assert book["pdf_url"].endswith("/pdf")
+    assert book["date"]  # spec §4.4: each card carries a date
+
+
+def test_status_includes_system_info():
+    app = create_app()
+    client = app.test_client()
+    data = client.get("/api/status").get_json()
+    assert data["system"]["python_version"].startswith("3.")
+    assert data["system"]["backend"] == "pollinations"
 
 
 def test_book_pdf_serves_file(books_app):

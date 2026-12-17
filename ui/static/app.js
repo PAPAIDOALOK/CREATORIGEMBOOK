@@ -4,8 +4,11 @@
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => Array.from(document.querySelectorAll(sel));
 
+const POLL_MS = 1000;
+const MAX_POLL_FAILURES = 3;
+
 let pollTimer = null;
-let activeJobKind = null; // "generation" | "test"
+let pollFailures = 0;
 
 // ---------- abas ----------
 $$(".tab").forEach((btn) => {
@@ -18,6 +21,25 @@ $$(".tab").forEach((btn) => {
     if (btn.dataset.tab === "status") loadStatusTab();
   });
 });
+
+// ---------- helpers ----------
+function setPill(text, cls) {
+  const pill = $("#sys-status");
+  pill.textContent = text;
+  pill.className = "pill" + (cls ? " " + cls : "");
+}
+
+function badge(text, failed) {
+  const el = document.createElement("span");
+  el.className = "badge" + (failed ? " err" : "");
+  el.textContent = text;
+  return el;
+}
+
+function setButtonsEnabled(on) {
+  $("#gen-submit").disabled = !on;
+  $$(".test-btn").forEach((b) => (b.disabled = !on));
+}
 
 // ---------- config ----------
 async function loadConfig() {
@@ -59,55 +81,72 @@ function renderJob(job) {
   logEl.textContent = job.log.join("\n");
   logEl.scrollTop = logEl.scrollHeight;
 
+  // terminal states FIRST — they must not be preempted by the progress branch
+  if (job.status === "done") {
+    label.textContent = "";
+    label.append(`✅ concluído: ${job.label} `, badge("exit 0"));
+    if (isGen) $("#gen-bar").style.width = "100%";
+    return;
+  }
+  if (job.status === "error") {
+    label.textContent = "";
+    label.append(`❌ falhou: ${job.label} `, badge(`exit ${job.exit_code}`, true));
+    return;
+  }
   if (isGen && job.total > 0) {
     const pct = Math.round((job.current / job.total) * 100);
     $("#gen-bar").style.width = pct + "%";
     label.textContent = `página ${job.current}/${job.total} — ${job.label}`;
-  } else if (job.status === "running") {
+  } else {
     label.textContent = `executando: ${job.label}`;
-  } else if (job.status === "done") {
-    label.innerHTML = `✅ concluído: ${job.label} <span class="badge">exit 0</span>`;
-    if (isGen) $("#gen-bar").style.width = "100%";
-  } else if (job.status === "error") {
-    label.innerHTML = `❌ falhou: ${job.label} <span class="badge err">exit ${job.exit_code}</span>`;
   }
+}
+
+function finishPill(job) {
+  if (!job) {
+    setPill("pronto", "ok");
+  } else if (job.status === "error") {
+    setPill("última execução falhou", "err");
+  } else if (job.kind === "generation") {
+    setPill("geração concluída", "ok");
+  } else {
+    setPill("testes concluídos", "ok");
+  }
+}
+
+function stopPolling(re-enable) {
+  if (pollTimer) {
+    clearInterval(pollTimer);
+    pollTimer = null;
+  }
+  pollFailures = 0;
+  if (re-enable) setButtonsEnabled(true);
 }
 
 function startPolling() {
   if (pollTimer) return;
+  pollFailures = 0;
   pollTimer = setInterval(async () => {
     let status;
     try {
       status = await fetchStatus();
     } catch (e) {
-      return; // servidor caiu — para de polular
-    }
-    renderJob(status.job);
-    updateSysPill(status);
-    if (!status.busy) {
-      clearInterval(pollTimer);
-      pollTimer = null;
-      activeJobKind = null;
-      setButtonsEnabled(true);
-      if (status.job && status.job.kind === "generation") {
-        loadGallery();
-        $("#sys-status").textContent = "geração concluída";
+      pollFailures += 1;
+      if (pollFailures >= MAX_POLL_FAILURES) {
+        // server died mid-job: stop, re-enable, tell the user
+        stopPolling(true);
+        setPill("sem conexão com o servidor", "err");
       }
+      return;
     }
-  }, 1000);
-}
-
-function setButtonsEnabled(on) {
-  $("#gen-submit").disabled = !on;
-  $$(".test-btn").forEach((b) => (b.disabled = !on));
-}
-
-async function updateSysPill(status) {
-  const pill = $("#sys-status");
-  if (status.busy) {
-    pill.textContent = "trabalhando…";
-    pill.className = "pill";
-  }
+    pollFailures = 0;
+    renderJob(status.job);
+    if (!status.busy) {
+      stopPolling(true);
+      finishPill(status.job);
+      if (status.job && status.job.kind === "generation") loadGallery();
+    }
+  }, POLL_MS);
 }
 
 // ---------- gerar ----------
@@ -119,23 +158,26 @@ $("#gen-form").addEventListener("submit", async (ev) => {
     title: $("#gen-title").value,
     lineart_method: $("#gen-method").value,
   };
+  setButtonsEnabled(false); // close the double-click window immediately
   const resp = await fetch("/api/generate", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
   if (resp.status === 409) {
+    setButtonsEnabled(true);
     alert("Já existe uma geração ou teste em andamento. Aguarde terminar.");
     return;
   }
   if (!resp.ok) {
-    alert("Falha ao iniciar geração (HTTP " + resp.status + ")");
+    setButtonsEnabled(true);
+    const detail = await resp.json().catch(() => ({}));
+    alert("Falha ao iniciar geração: " + (detail.error || "HTTP " + resp.status));
     return;
   }
   $("#gen-log").classList.remove("hidden");
   $("#gen-log").textContent = "enfileirado…\n";
-  activeJobKind = "generation";
-  setButtonsEnabled(false);
+  setPill("trabalhando…");
   startPolling();
 });
 
@@ -146,44 +188,66 @@ async function loadGallery() {
     const resp = await fetch("/api/books");
     const books = await resp.json();
     if (!books.length) {
-      grid.innerHTML = '<p class="muted">Nenhum livro gerado ainda — use a aba Gerar.</p>';
+      const p = document.createElement("p");
+      p.className = "muted";
+      p.textContent = "Nenhum livro gerado ainda — use a aba Gerar.";
+      grid.replaceChildren(p);
       return;
     }
-    grid.innerHTML = "";
+    grid.replaceChildren();
     books.forEach((b) => {
       const card = document.createElement("div");
       card.className = "card";
+
       const img = document.createElement("img");
       img.src = b.thumb_url;
       img.alt = b.title;
       img.loading = "lazy";
       img.onerror = () => { img.style.display = "none"; };
+
       const body = document.createElement("div");
       body.className = "body";
+
       const title = document.createElement("div");
       title.className = "title";
       title.textContent = b.title;
+
       const meta = document.createElement("div");
       meta.className = "meta";
-      meta.textContent = b.name;
+      meta.textContent = b.date || b.name;
+
       const actions = document.createElement("div");
       actions.className = "actions";
-      actions.innerHTML = b.has_pdf
-        ? `<a class="btn-pdf" href="${b.pdf_url}" target="_blank">Abrir PDF</a>
-           <button type="button" data-open="${b.name}">Abrir pasta</button>`
-        : `<button type="button" data-open="${b.name}">Abrir pasta</button>
-           <span class="muted">sem PDF</span>`;
+      if (b.has_pdf) {
+        const a = document.createElement("a");
+        a.href = b.pdf_url;
+        a.target = "_blank";
+        a.rel = "noopener";
+        a.textContent = "Abrir PDF";
+        actions.appendChild(a);
+      } else {
+        const none = document.createElement("span");
+        none.className = "muted";
+        none.textContent = "sem PDF";
+        actions.appendChild(none);
+      }
+      const openBtn = document.createElement("button");
+      openBtn.type = "button";
+      openBtn.textContent = "Abrir pasta";
+      openBtn.addEventListener("click", async () => {
+        await fetch(`/api/book/${encodeURIComponent(b.name)}/open`, { method: "POST" });
+      });
+      actions.appendChild(openBtn);
+
       body.append(title, meta, actions);
       card.append(img, body);
       grid.appendChild(card);
     });
-    grid.querySelectorAll("[data-open]").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        await fetch(`/api/book/${encodeURIComponent(btn.dataset.open)}/open`, { method: "POST" });
-      });
-    });
   } catch (e) {
-    grid.innerHTML = '<p class="muted">Erro ao carregar a galeria.</p>';
+    const p = document.createElement("p");
+    p.className = "muted";
+    p.textContent = "Erro ao carregar a galeria.";
+    grid.replaceChildren(p);
   }
 }
 $("#gallery-reload").addEventListener("click", loadGallery);
@@ -191,59 +255,93 @@ $("#gallery-reload").addEventListener("click", loadGallery);
 // ---------- testes ----------
 $$(".test-btn").forEach((btn) => {
   btn.addEventListener("click", async () => {
+    setButtonsEnabled(false); // close the double-click window immediately
     const resp = await fetch("/api/tests", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ suite: btn.dataset.suite }),
     });
     if (resp.status === 409) {
+      setButtonsEnabled(true);
       alert("Já existe um trabalho em andamento. Aguarde terminar.");
       return;
     }
     if (!resp.ok) {
+      setButtonsEnabled(true);
       alert("Suite inválida (HTTP " + resp.status + ")");
       return;
     }
     $("#test-log").classList.remove("hidden");
     $("#test-progress").classList.remove("hidden");
     $("#test-log").textContent = "enfileirado…\n";
-    activeJobKind = "test";
-    setButtonsEnabled(false);
+    setPill("trabalhando…");
     startPolling();
   });
 });
 
 // ---------- status tab ----------
 async function loadStatusTab() {
-  const status = await fetchStatus();
   const info = $("#status-info");
+  const logEl = $("#status-log");
+  let status;
+  try {
+    status = await fetchStatus();
+  } catch (e) {
+    info.textContent = "";
+    logEl.textContent = "Sem conexão com o servidor.";
+    return;
+  }
   const job = status.job;
+  const sys = status.system || {};
   const cards = [
+    ["Python", sys.python_version || "—"],
+    ["Backend", sys.backend || "pollinations"],
     ["Servidor", "local (127.0.0.1:5000)"],
     ["Fila", status.busy ? "ocupada" : "livre"],
     ["Último trabalho", job ? `${job.kind}: ${job.label}` : "nenhum"],
     ["Resultado", job ? `${job.status} (exit ${job.exit_code ?? "—"})` : "—"],
     ["Finalizado", job && job.finished_at ? job.finished_at : "—"],
   ];
-  info.innerHTML = cards
-    .map(([k, v]) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`)
-    .join("");
-  const logEl = $("#status-log");
-  logEl.textContent = job && job.log.length ? job.log.join("\n") : "sem execuções nesta sessão do servidor.";
+  info.replaceChildren(
+    ...cards.map(([k, v]) => {
+      const div = document.createElement("div");
+      div.className = "stat";
+      const kk = document.createElement("div");
+      kk.className = "k";
+      kk.textContent = k;
+      const vv = document.createElement("div");
+      vv.className = "v";
+      vv.textContent = String(v);
+      div.append(kk, vv);
+      return div;
+    })
+  );
+
+  const lines = job && job.log.length ? job.log : ["sem execuções nesta sessão do servidor."];
+  const problems = (job ? job.log : []).filter(
+    (l) => /50\d|DPI|error|failed/i.test(l)
+  );
+  logEl.textContent =
+    (problems.length ? "— avisos/erros detectados —\n" + problems.join("\n") + "\n\n" : "") +
+    lines.join("\n");
   logEl.scrollTop = logEl.scrollHeight;
 }
 
 // ---------- boot ----------
 (async function boot() {
-  await loadConfig();
-  const status = await fetchStatus();
-  updateSysPill(status);
-  if (status.busy) {
-    renderJob(status.job);
+  try {
+    await loadConfig();
+    const status = await fetchStatus();
+    if (status.busy) {
+      renderJob(status.job);
+      setButtonsEnabled(false);
+      setPill("trabalhando…");
+      startPolling();
+    } else {
+      finishPill(status.job);
+    }
+  } catch (e) {
+    setPill("erro ao conectar", "err");
     setButtonsEnabled(false);
-    startPolling();
-  } else {
-    $("#sys-status").textContent = "pronto";
-    $("#sys-status").className = "pill ok";
   }
 })();

@@ -151,7 +151,24 @@ def test_status_includes_system_info():
     client = app.test_client()
     data = client.get("/api/status").get_json()
     assert data["system"]["python_version"].startswith("3.")
-    assert data["system"]["backend"] == "pollinations"
+    assert data["system"]["backend"] == "local"
+    assert data["system"]["gerador"] == "Gerador: no seu computador (SDXL + Lightning)"
+    assert set(data["system"]["local"]) >= {"pronto", "mensagem", "placa", "modelos"}
+
+
+def test_generate_manda_backend_local():
+    recebidos = []
+
+    def fake(argv, on_line):
+        recebidos.append(list(argv))
+        return 0
+
+    app = create_app(run_cmd=fake)
+    client = app.test_client()
+    assert client.post("/api/generate", json=GEN_BODY).status_code == 202
+    poll_done(client)
+    argv = recebidos[0]
+    assert argv[argv.index("--backend") + 1] == "local"
 
 
 def test_book_pdf_serves_file(books_app):

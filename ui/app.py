@@ -13,6 +13,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from coloring_book_generator import THEMES
+import gerador_local
 
 from ui.jobs import JobBusy, JobManager
 
@@ -93,6 +94,7 @@ def create_app(output_dir: str | Path | None = None, run_cmd=None) -> Flask:
             sys.executable, "-X", "utf8", "coloring_book_generator.py",
             "--theme", theme,
             "--pages", str(pages),
+            "--backend", "local",
             "--force-lineart",
             "--lineart-method", method,
             "--pdf",
@@ -111,7 +113,9 @@ def create_app(output_dir: str | Path | None = None, run_cmd=None) -> Flask:
         snapshot = app.extensions["jobs"].snapshot()
         snapshot["system"] = {
             "python_version": sys.version.split()[0],
-            "backend": "pollinations",
+            "backend": "local",
+            "gerador": "Gerador: no seu computador (SDXL + Lightning)",
+            "local": gerador_local.situacao(),
         }
         return snapshot
 

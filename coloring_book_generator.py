@@ -62,6 +62,18 @@ _trava_pollinations = threading.Lock()  # o gerador paralelo também passa por a
 _ultimo_pedido_pollinations = [0.0]
 
 
+_gerador_local_unico = None
+
+
+def _gerador_local():
+    """O GeradorLocal deste processo (o modelo carrega uma vez e serve todas as páginas do livro)."""
+    global _gerador_local_unico
+    if _gerador_local_unico is None:
+        import gerador_local
+        _gerador_local_unico = gerador_local.GeradorLocal()
+    return _gerador_local_unico
+
+
 def ler_chave_pollinations() -> Optional[str]:
     """A chave do Pollinations: a variável POLLINATIONS_TOKEN ou o arquivo pollinations_token.txt (fora do git)."""
     chave = os.environ.get("POLLINATIONS_TOKEN", "").strip()
@@ -374,6 +386,7 @@ class ColoringBookGenerator:
         self.backend = backend  # "huggingface", "pollinations", or "replicate"
         self.force_lineart = force_lineart  # Post-process to pure B&W line art
         self.lineart_method = lineart_method  # "enhanced", "standard", or "detailed"
+        self._ultima_semente = None  # semente da última página do gerador local (vai para o metadata)
 
     def generate_image_replicate(self, prompt: str, size: tuple = (2550, 3300)) -> Optional[str]:
         """Generate a coloring page using Replicate API."""
@@ -437,6 +450,22 @@ class ColoringBookGenerator:
 
         except Exception as e:
             logger.error(f"Error generating image: {e}")
+            return None
+
+    def generate_image_local(self, prompt: str, size: tuple = (896, 1152)) -> Optional[bytes]:
+        """Gera a página na placa NVIDIA deste computador (SDXL + Lightning), sem API. Erro: registra e devolve None."""
+        import gerador_local
+        if self.force_lineart:
+            full_prompt = f"{prompt}, black and white line art, clean bold outlines, simple shapes, white background, coloring book page, no shading, no text"
+        else:
+            full_prompt = f"{prompt}, coloring book page, thick black outlines, pure white background, no shading, no gray, no text"
+        try:
+            logger.info("  Gerando no seu computador (SDXL + Lightning)...")
+            dados, self._ultima_semente = _gerador_local().gerar(full_prompt)
+            logger.info(f"  Success! Got {len(dados)} bytes (semente {self._ultima_semente})")
+            return dados
+        except gerador_local.ErroGeradorLocal as e:
+            logger.error(f"  {e}")
             return None
 
     def generate_image_pollinations(self, prompt: str, size: tuple = (1024, 1024)) -> Optional[bytes]:
@@ -814,7 +843,9 @@ class ColoringBookGenerator:
         Returns:
             Image bytes on success, None on failure
         """
-        if self.backend == "pollinations":
+        if self.backend == "local":
+            return self.generate_image_local(prompt)
+        elif self.backend == "pollinations":
             return self.generate_image_pollinations(prompt, size=size)
         elif self.backend == "huggingface":
             return self.generate_image_huggingface(prompt)
@@ -953,6 +984,8 @@ class ColoringBookGenerator:
                         "file": str(image_path.name),
                         "quality_metrics": validation.get('metrics', {})
                     }
+                    if self.backend == "local" and getattr(self, "_ultima_semente", None) is not None:
+                        page_data["seed"] = self._ultima_semente
                     generated.append(page_data)
                     logger.info(f"  ✓ Saved and validated: {image_path.name}")
             else:
@@ -1062,14 +1095,23 @@ def main():
                        help="Also create PDF")
     parser.add_argument("--list-themes", action="store_true",
                        help="List available themes")
-    parser.add_argument("--backend", choices=["pollinations", "huggingface", "replicate"], default="pollinations",
-                       help="Image generation backend (default: pollinations - free, unlimited)")
+    parser.add_argument("--backend", choices=["local", "pollinations", "huggingface", "replicate"], default="local",
+                       help="Image generation backend (default: local - SDXL + Lightning na placa NVIDIA, sem API)")
+    parser.add_argument("--check-local", action="store_true",
+                       help="Mostra se o gerador local (placa, bibliotecas e modelos) está pronto e sai")
     parser.add_argument("--force-lineart", action="store_true",
                        help="Post-process images to pure black & white line art using edge detection")
     parser.add_argument("--lineart-method", choices=["enhanced", "standard", "detailed"], default="enhanced",
                        help="Line art extraction method: enhanced (thick bold lines), standard (balanced), detailed (fine lines)")
 
     args = parser.parse_args()
+
+    if args.check_local:
+        import gerador_local
+        situacao = gerador_local.situacao()
+        for chave, valor in situacao.items():
+            print(f"{chave}: {valor}")
+        sys.exit(0 if situacao["pronto"] else 1)
 
     if args.list_themes:
         print("\nAvailable Themes:")

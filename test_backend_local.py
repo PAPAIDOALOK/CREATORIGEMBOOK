@@ -1,0 +1,71 @@
+"""O backend `local` no gerador de livros (CLI) — sem placa: o GeradorLocal é falso.
+
+Rodar: .\\venv\\Scripts\\python.exe -m pytest -q test_backend_local.py
+"""
+import io
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+from PIL import Image
+
+import coloring_book_generator as cbg
+import gerador_local as gl
+
+RAIZ = Path(__file__).parent
+
+
+def png(w=896, h=1152):
+    b = io.BytesIO()
+    Image.new("L", (w, h), 255).save(b, format="PNG")
+    return b.getvalue()
+
+
+class LocalFalso:
+    def __init__(self, erro=None):
+        self.erro = erro
+
+    def gerar(self, prompt, semente=None):
+        if self.erro:
+            raise self.erro
+        return png(), 4242
+
+
+def test_backend_padrao_do_cli_e_local():
+    r = subprocess.run([sys.executable, "-X", "utf8", "coloring_book_generator.py", "--help"],
+                       cwd=RAIZ, capture_output=True, text=True, encoding="utf-8")
+    assert "{local," in r.stdout.replace(" ", "")
+    assert "default: local" in r.stdout
+
+
+def test_erro_do_gerador_local_vira_none(monkeypatch, tmp_path, caplog):
+    monkeypatch.setattr(cbg, "_gerador_local", lambda: LocalFalso(gl.ErroGeradorLocal(gl.MSG_SEM_MODELOS)))
+    gen = cbg.ColoringBookGenerator(output_dir=str(tmp_path), backend="local")
+    assert gen.generate_image_local("hero") is None
+    assert gl.MSG_SEM_MODELOS in caplog.text
+
+
+def test_gera_pelo_backend_local(monkeypatch, tmp_path):
+    monkeypatch.setattr(cbg, "_gerador_local", lambda: LocalFalso())
+    gen = cbg.ColoringBookGenerator(output_dir=str(tmp_path), backend="local")
+    dados = gen._generate_image_bytes("hero")
+    assert Image.open(io.BytesIO(dados)).size == (896, 1152)
+    assert gen._ultima_semente == 4242
+
+
+def test_semente_vai_para_o_metadata(monkeypatch, tmp_path):
+    monkeypatch.setattr(cbg, "_gerador_local", lambda: LocalFalso())
+    monkeypatch.setattr(cbg.time, "sleep", lambda s: None)
+    gen = cbg.ColoringBookGenerator(output_dir=str(tmp_path), backend="local", force_lineart=True)
+    livro = gen.generate_book("cute_heroes", num_pages=1, book_title="T")
+    import json
+    meta = json.loads((Path(livro) / "metadata.json").read_text(encoding="utf-8"))
+    assert meta["pages_data"][0]["seed"] == 4242
+
+
+def test_check_local_sai_1_sem_modelos(tmp_path):
+    r = subprocess.run([sys.executable, "-X", "utf8", "coloring_book_generator.py", "--check-local"],
+                       cwd=RAIZ, capture_output=True, text=True, encoding="utf-8")
+    assert r.returncode == 1  # aqui não há torch nem placa
+    assert "mensagem" in r.stdout and "pronto: False" in r.stdout

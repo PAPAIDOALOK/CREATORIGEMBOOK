@@ -4,6 +4,7 @@ O livro é dividido em partes que rodam ao mesmo tempo em máquinas diferentes:
 
     python gerar_na_nuvem.py partes  --paginas 30 --por-parte 2         -> lista das partes (JSON)
     python gerar_na_nuvem.py gerar   --tema cute_heroes --paginas 30 --parte 3 --por-parte 2 --saida paginas/
+                                     [--backend cloudflare]   (Cloudflare Workers AI em vez do modelo local)
     python gerar_na_nuvem.py montar  --tema cute_heroes --titulo "Little Heroes" --entrada paginas/ --saida livro/
 
 Cada página usa sempre o mesmo pedido e a mesma semente (pelo número da página), então refazer uma parte
@@ -43,21 +44,22 @@ def pedido_da_pagina(prompts: list[str], variacoes: list[str], indice: int) -> s
 
 
 def gerar(tema: str, paginas: int, parte: int, por_parte: int, saida: Path, metodo: str = "enhanced",
-          gerador=None) -> dict:
+          gerador=None, backend: str = "local") -> dict:
     """Gera as páginas desta parte em `saida`: page_NNN.png (traço final) e bruta_NNN.png (o que a IA desenhou)."""
     import coloring_book_generator as cbg
 
     if tema not in cbg.THEMES:
         raise ValueError(f"Tema desconhecido: {tema}")
     prompts = cbg.THEMES[tema]["prompts"]
-    gen = gerador or cbg.ColoringBookGenerator(output_dir=str(saida), backend="local", force_lineart=True,
+    gen = gerador or cbg.ColoringBookGenerator(output_dir=str(saida), backend=backend, force_lineart=True,
                                                lineart_method=metodo)
+    desenhar = gen.generate_image_cloudflare if backend == "cloudflare" else gen.generate_image_local
     saida.mkdir(parents=True, exist_ok=True)
     relatorio = {"parte": parte, "paginas": []}
     for i in paginas_da_parte(paginas, parte, por_parte):
         pedido = pedido_da_pagina(prompts, cbg.PROMPT_VARIATIONS, i)
         inicio = time.time()
-        bruta = gen.generate_image_local(pedido, semente=SEMENTE_BASE + i)
+        bruta = desenhar(pedido, semente=SEMENTE_BASE + i)
         item = {"pagina": i + 1, "pedido": pedido, "semente": SEMENTE_BASE + i}
         if bruta:
             (saida / f"bruta_{i + 1:03d}.png").write_bytes(bruta)
@@ -121,6 +123,7 @@ def main(argv=None) -> int:
     g.add_argument("--parte", type=int, required=True)
     g.add_argument("--por-parte", type=int, default=2)
     g.add_argument("--metodo", default="enhanced")
+    g.add_argument("--backend", choices=["local", "cloudflare"], default="local")
     g.add_argument("--saida", type=Path, required=True)
     m = sub.add_parser("montar")
     m.add_argument("--tema", required=True)
@@ -132,7 +135,7 @@ def main(argv=None) -> int:
         print(json.dumps(partes(args.paginas, args.por_parte)))
         return 0
     if args.comando == "gerar":
-        r = gerar(args.tema, args.paginas, args.parte, args.por_parte, args.saida, args.metodo)
+        r = gerar(args.tema, args.paginas, args.parte, args.por_parte, args.saida, args.metodo, backend=args.backend)
         return 0 if all(x["ok"] for x in r["paginas"]) else 1
     montar(args.tema, args.titulo, args.entrada, args.saida)
     return 0

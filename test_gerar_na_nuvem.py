@@ -47,3 +47,18 @@ def test_gerar_parte_e_montar_pdf(tmp_path):
     assert len(list((tmp_path / "livro" / "brutas").glob("bruta_*.png"))) == 3
     pagina = cv2.imread(str(tmp_path / "livro" / "images" / "page_001.png"), cv2.IMREAD_GRAYSCALE)
     assert pagina.shape == (3300, 2550) and set(np.unique(pagina)) <= {0, 255}
+
+
+class CloudflareFalso(GeradorFalso):
+    def generate_image_local(self, prompt, semente=None):
+        raise AssertionError("não devia usar o modelo local")
+
+    def generate_image_cloudflare(self, prompt, semente=None):
+        self.sementes.append(semente)
+        return tq.desenho_de_teste(lado=512)
+
+
+def test_gerar_pela_cloudflare(tmp_path):
+    falso = CloudflareFalso()
+    r = nv.gerar("cute_heroes", 2, 0, 2, tmp_path / "p", gerador=falso, backend="cloudflare")
+    assert [p["ok"] for p in r["paginas"]] == [True, True] and falso.sementes == [nv.SEMENTE_BASE, nv.SEMENTE_BASE + 1]

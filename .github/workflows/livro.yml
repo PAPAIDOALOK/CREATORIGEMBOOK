@@ -15,7 +15,12 @@ on:
       tema: {description: "Tema (chave do themes.json)", required: true, default: "cute_heroes"}
       paginas: {description: "Quantas páginas", required: true, default: "2"}
       titulo: {description: "Título do livro", required: true, default: "Teste"}
-      por_parte: {description: "Páginas por máquina", required: true, default: "2"}
+      por_parte: {description: "Páginas por máquina (só no gerador github)", required: true, default: "2"}
+      gerador:
+        description: "cloudflare = rápido (segundos por página, cota grátis diária); github = modelo próprio, lento"
+        type: choice
+        options: [cloudflare, github]
+        default: cloudflare
 
 permissions:
   contents: write
@@ -33,6 +38,7 @@ jobs:
       titulo: ${{ steps.p.outputs.titulo }}
       por_parte: ${{ steps.p.outputs.por_parte }}
       partes: ${{ steps.p.outputs.partes }}
+      gerador: ${{ steps.p.outputs.gerador }}
     steps:
       - uses: actions/checkout@v4
       - id: p
@@ -41,25 +47,32 @@ jobs:
           IN_PAGINAS: ${{ inputs.paginas }}
           IN_TITULO: ${{ inputs.titulo }}
           IN_POR_PARTE: ${{ inputs.por_parte }}
+          IN_GERADOR: ${{ inputs.gerador }}
         run: |
           python - <<'EOF' >> "$GITHUB_OUTPUT"
           import json, os
           if os.environ.get("IN_TEMA"):
               p = {"tema": os.environ["IN_TEMA"], "paginas": int(os.environ["IN_PAGINAS"]),
-                   "titulo": os.environ["IN_TITULO"], "por_parte": int(os.environ["IN_POR_PARTE"])}
+                   "titulo": os.environ["IN_TITULO"], "por_parte": int(os.environ["IN_POR_PARTE"]),
+                   "gerador": os.environ.get("IN_GERADOR") or "cloudflare"}
           else:
               p = json.load(open("pedidos/pedido.json", encoding="utf-8"))
           p.setdefault("por_parte", 2)
+          p.setdefault("gerador", "cloudflare")
+          if p["gerador"] == "cloudflare":
+              p["por_parte"] = int(p["paginas"])  # uma máquina só: a Cloudflare faz cada página em segundos
           temas = json.load(open("themes/themes.json", encoding="utf-8"))
           assert p["tema"] in temas, f"tema desconhecido: {p['tema']}"
           assert 1 <= int(p["paginas"]) <= 100
           import gerar_na_nuvem as nv
-          for k in ("tema", "paginas", "titulo", "por_parte"):
+          for k in ("tema", "paginas", "titulo", "por_parte", "gerador"):
               print(f"{k}={p[k]}")
           print(f"partes={json.dumps(nv.partes(int(p['paginas']), int(p['por_parte'])))}")
           EOF
 
   modelos:
+    needs: planejar
+    if: needs.planejar.outputs.gerador == 'github'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -75,6 +88,7 @@ jobs:
 
   gerar:
     needs: [planejar, modelos]
+    if: always() && needs.planejar.result == 'success' && needs.modelos.result != 'failure'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
@@ -86,26 +100,33 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.11", cache: pip}
-      - uses: actions/cache/restore@v4
+      - if: needs.planejar.outputs.gerador == 'github'
+        uses: actions/cache/restore@v4
         with:
           path: modelos
           key: ${{ env.CHAVE_MODELOS }}
           fail-on-cache-miss: true
-      - run: |
+      - if: needs.planejar.outputs.gerador == 'github'
+        run: |
           pip install -q torch --index-url https://download.pytorch.org/whl/cpu
-          pip install -q -r requirements.txt -r requirements-local.txt
+          pip install -q -r requirements-local.txt
+      - run: pip install -q -r requirements.txt
       - name: Mais memória de reserva (swap)
+        if: needs.planejar.outputs.gerador == 'github'
         run: |
           sudo swapoff -a || true
           sudo fallocate -l 12G /mnt/swapfile && sudo chmod 600 /mnt/swapfile
           sudo mkswap /mnt/swapfile && sudo swapon /mnt/swapfile
           free -g
       - name: Gerar parte ${{ matrix.parte }}
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
-          nproc; lscpu | grep -E "Model name" ; lscpu | grep -oE "avx512_bf16|amx_bf16|avx512f" | sort -u
           python gerar_na_nuvem.py gerar --tema "${{ needs.planejar.outputs.tema }}" \
             --paginas ${{ needs.planejar.outputs.paginas }} --parte ${{ matrix.parte }} \
-            --por-parte ${{ needs.planejar.outputs.por_parte }} --saida "saida/parte_${{ matrix.parte }}"
+            --por-parte ${{ needs.planejar.outputs.por_parte }} --saida "saida/parte_${{ matrix.parte }}" \
+            --backend "$([ '${{ needs.planejar.outputs.gerador }}' = cloudflare ] && echo cloudflare || echo local)"
       - if: always()
         uses: actions/upload-artifact@v4
         with:

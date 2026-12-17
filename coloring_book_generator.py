@@ -82,6 +82,26 @@ def ler_chave_pollinations() -> Optional[str]:
     return chave or None
 
 
+# Cloudflare Workers AI: FLUX.1 schnell (Apache 2.0, pode vender), 10.000 "neurons" grátis por dia.
+# Com 6 passos uma imagem 1024 x 1024 gasta ~77 neurons: ~130 páginas por dia de graça.
+CLOUDFLARE_MODELO = "@cf/black-forest-labs/flux-1-schnell"
+CLOUDFLARE_PASSOS = 6
+CLOUDFLARE_TENTATIVAS = 4
+ARQUIVO_CLOUDFLARE = Path(__file__).parent / "cloudflare.txt"  # fora do git: 1ª linha Account ID, 2ª o token
+
+
+def ler_chaves_cloudflare() -> tuple:
+    """(Account ID, token): variáveis CLOUDFLARE_ACCOUNT_ID e CLOUDFLARE_API_TOKEN (segredos do GitHub) ou o arquivo
+    cloudflare.txt (no PC). (None, None) se faltar alguma."""
+    conta = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "").strip()
+    token = os.environ.get("CLOUDFLARE_API_TOKEN", "").strip()
+    if not (conta and token) and ARQUIVO_CLOUDFLARE.exists():
+        linhas = [l.strip() for l in ARQUIVO_CLOUDFLARE.read_text(encoding="utf-8").splitlines() if l.strip()]
+        if len(linhas) >= 2:
+            conta, token = linhas[0], linhas[1]
+    return (conta, token) if conta and token else (None, None)
+
+
 def _segundos_retry_after(valor: Optional[str]) -> float:
     """O Retry-After em segundos (aceita número ou data HTTP); inválido ou ausente vira 0."""
     if not valor:
@@ -621,6 +641,49 @@ class ColoringBookGenerator:
             logger.error(f"  Erro inesperado no gerador local: {e}")
             return None
 
+    def generate_image_cloudflare(self, prompt: str, semente: Optional[int] = None) -> Optional[bytes]:
+        """Gera a página no Cloudflare Workers AI (FLUX.1 schnell): segundos por imagem, cota grátis diária."""
+        import base64
+        conta, token = ler_chaves_cloudflare()
+        if not conta:
+            logger.error("  Cloudflare sem chaves: defina CLOUDFLARE_ACCOUNT_ID e CLOUDFLARE_API_TOKEN (segredos do GitHub) "
+                         "ou crie cloudflare.txt (1ª linha o Account ID, 2ª o token).")
+            return None
+        full_prompt = (f"{prompt}, black and white coloring book page, clean bold black outlines, line art only, "
+                       "white background, no shading, no gray, no color, no black fill, no text")
+        corpo = {"prompt": full_prompt[:2048], "steps": CLOUDFLARE_PASSOS}
+        if semente is not None:
+            corpo["seed"] = int(semente)
+        url = f"https://api.cloudflare.com/client/v4/accounts/{conta}/ai/run/{CLOUDFLARE_MODELO}"
+        for tentativa in range(1, CLOUDFLARE_TENTATIVAS + 1):
+            try:
+                r = requests.post(url, headers={"Authorization": f"Bearer {token}"}, json=corpo, timeout=120)
+            except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as e:
+                logger.warning(f"  Cloudflare sem resposta ({type(e).__name__}); tentando de novo")
+                time.sleep(3 * tentativa)
+                continue
+            if r.status_code == 200:
+                try:
+                    dados = base64.b64decode(r.json()["result"]["image"])
+                except (ValueError, KeyError, TypeError) as e:
+                    logger.warning(f"  Cloudflare respondeu sem imagem ({e}); tentando de novo")
+                    continue
+                logger.info(f"  Success! Got {len(dados)} bytes (Cloudflare)")
+                return dados
+            texto = r.text[:300]
+            if "daily free allocation" in texto or (r.status_code == 429 and "neurons" in texto.lower()):
+                logger.error("  Cloudflare: acabou a cota grátis do dia (10.000 neurons, ~130 páginas). "
+                             "Ela volta à meia-noite UTC (21h em Brasília).")
+                return None
+            if r.status_code == 429 or r.status_code >= 500:
+                logger.warning(f"  Cloudflare ocupado ({r.status_code}); tentando de novo")
+                time.sleep(3 * tentativa)
+                continue
+            logger.error(f"  Cloudflare recusou ({r.status_code}): {texto}")
+            return None
+        logger.error(f"  Cloudflare: desisti depois de {CLOUDFLARE_TENTATIVAS} tentativas")
+        return None
+
     def generate_image_pollinations(self, prompt: str, size: tuple = (1024, 1024)) -> Optional[bytes]:
         """Generate a coloring page using Pollinations.ai (completely free, no API key)."""
         import urllib.parse
@@ -934,6 +997,8 @@ class ColoringBookGenerator:
         """
         if self.backend == "local":
             return self.generate_image_local(prompt)
+        elif self.backend == "cloudflare":
+            return self.generate_image_cloudflare(prompt)
         elif self.backend == "pollinations":
             return self.generate_image_pollinations(prompt, size=size)
         elif self.backend == "huggingface":
@@ -1184,7 +1249,7 @@ def main():
                        help="Also create PDF")
     parser.add_argument("--list-themes", action="store_true",
                        help="List available themes")
-    parser.add_argument("--backend", choices=["local", "pollinations", "huggingface", "replicate"], default="local",
+    parser.add_argument("--backend", choices=["local", "cloudflare", "pollinations", "huggingface", "replicate"], default="local",
                        help="Image generation backend (default: local - SDXL + Lightning na placa NVIDIA, sem API)")
     parser.add_argument("--check-local", action="store_true",
                        help="Mostra se o gerador local (placa, bibliotecas e modelos) está pronto e sai")

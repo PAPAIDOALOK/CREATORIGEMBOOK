@@ -17,7 +17,8 @@ christmas, halloween, celtic, japanese, space, food, architecture, `cute_heroes`
 
 | Jeito | Precisa instalar? | Precisa de chave? | Velocidade | Para quem |
 |---|---|---|---|---|
-| **1. Nuvem do GitHub** (recomendado) | Não | Não | Lenta por página, mas várias ao mesmo tempo | Quem não quer mexer no PC |
+| **1. Nuvem do GitHub + Cloudflare** (recomendado) | Não | Sim, grátis (uma vez) | Rápida: segundos por página | Quem quer livros rápidos sem o PC |
+| **1a. Nuvem do GitHub, modelo próprio** | Não | Não | Lenta por página, mas várias ao mesmo tempo | Quem quer o traço do estilo livro de colorir |
 | **1b. Kaggle** (placa de vídeo grátis) | Não | Não | Rápida: segundos por página | Quem quer livros rápidos de graça |
 | **2. No seu PC, com a interface** | Sim, uma vez (~7 GB) | Não | Rápida com placa NVIDIA; lenta sem ela | Quem gera muitos livros |
 | **3. Pollinations (pela linha de comando)** | Só o básico | Sim (grátis) | Rápida | Testes rápidos |
@@ -26,7 +27,33 @@ Todos usam a mesma conversão de traço e montam o mesmo PDF.
 
 ---
 
-## 1. Gerar na nuvem do GitHub (sem instalar nada)
+## 1. Gerar na nuvem do GitHub com a Cloudflare (rápido, sem instalar nada)
+
+O botão **Gerar livro** do GitHub usa, por padrão, o **Cloudflare Workers AI** (modelo FLUX.1 schnell, licença
+Apache 2.0, pode vender). Cada página sai em segundos. A Cloudflare dá **10.000 "neurons" grátis por dia**, sem
+cartão: com as configurações daqui, umas **130 páginas por dia**. A cota volta à meia-noite UTC (21h em Brasília).
+
+### Ligar a Cloudflare (uma vez, ~5 minutos)
+
+1. **Conta:** crie em https://dash.cloudflare.com/sign-up (grátis, sem cartão) e confirme o e-mail.
+2. **Abrir a página certa:** no painel da Cloudflare, abra **Workers AI** (menu da esquerda, em **AI**) e clique em
+   **Use REST API**.
+3. **Token e Account ID:** clique em **Create a Workers AI API Token** → **Create API Token** → **Copy API Token**
+   (guarde: é o token). Na mesma página, copie o valor de **Account ID**.
+4. **Guardar no GitHub:** abra https://github.com/PAPAIDOALOK/CREATORIGEMBOOK/settings/secrets/actions →
+   **New repository secret** duas vezes:
+   - Name `CLOUDFLARE_ACCOUNT_ID`, Secret: o Account ID;
+   - Name `CLOUDFLARE_API_TOKEN`, Secret: o token.
+
+Os segredos do GitHub ficam escondidos (nem aparecem nos registros). Nunca cole o token em conversa ou no código.
+
+No PC (opcional): crie `cloudflare.txt` na pasta do projeto com o Account ID na 1ª linha e o token na 2ª (ele fica
+fora do Git) e gere com `--backend cloudflare`.
+
+Pronto: o **Gerar livro** (abaixo) já usa a Cloudflare. Para usar o modelo próprio (mais lento, com o estilo livro
+de colorir), escolha **gerador → github** ao pedir o livro.
+
+## 1a. Pedir e pegar o livro na nuvem do GitHub
 
 O GitHub roda o gerador de graça nos computadores dele (o repositório é público). Cada máquina gera algumas
 páginas ao mesmo tempo que as outras; no fim, uma máquina junta tudo e monta o PDF.
@@ -41,7 +68,8 @@ páginas ao mesmo tempo que as outras; no fim, uma máquina junta tudo e monta o
    - **Tema**: a chave do tema, por exemplo `cute_heroes` (lista acima).
    - **Quantas páginas**: de 1 a 100.
    - **Título do livro**.
-   - **Páginas por máquina**: deixe `2`.
+   - **Páginas por máquina**: deixe `2` (só vale para o gerador `github`).
+   - **gerador**: `cloudflare` (rápido, padrão) ou `github` (modelo próprio, lento).
 4. Clique no botão verde **Run workflow**.
 
 **Ou pelo Claude:** peça "gera um livro de 30 páginas do tema X" e ele dispara daqui.
@@ -64,9 +92,10 @@ Para baixar o PDF: clique nele e depois em **Download raw file** (ícone de seta
 
 ### Bom saber
 
-- A **primeira vez** baixa os modelos (~7 GB) para o cache do GitHub; depois ficam guardados.
-- As máquinas do GitHub não têm placa de vídeo: cada página leva alguns minutos, mas até 20 máquinas trabalham
-  ao mesmo tempo.
+- Com a **Cloudflare**, um livro de 30 páginas fica pronto em poucos minutos. Se a cota do dia acabar, as páginas
+  que faltaram aparecem como `"ok": false` no `metadata.json`.
+- Com o gerador **github**, a primeira vez baixa os modelos (~7 GB) para o cache do GitHub; as máquinas não têm
+  placa de vídeo, então cada página leva uns 6 minutos, mas até 20 máquinas trabalham ao mesmo tempo.
 - Uma página que falhar aparece como `"ok": false` no `metadata.json`; o resto do livro sai assim mesmo.
 
 ---
@@ -208,7 +237,7 @@ licença declarada.
 ## Testes
 
 ```powershell
-.\venv\Scripts\python.exe -m pytest -q test_lineart_qualidade.py test_pollinations.py test_backend_local.py test_gerador_local.py test_baixar_modelos.py test_gerar_na_nuvem.py test_rodar_no_kaggle.py ui\test_app.py
+.\venv\Scripts\python.exe -m pytest -q test_lineart_qualidade.py test_pollinations.py test_backend_local.py test_gerador_local.py test_baixar_modelos.py test_gerar_na_nuvem.py test_rodar_no_kaggle.py test_cloudflare.py ui\test_app.py
 .\venv\Scripts\python.exe -X utf8 test_expanded_coverage.py
 ```
 
@@ -226,6 +255,8 @@ do traço: linhas contínuas, contorno único, pupila cheia, traço grosso, dese
 | Status diz "no processador (mais devagar)" | Normal sem placa NVIDIA. Um livro de 30 páginas pode levar 1 a 2 horas; ou use a nuvem do GitHub. |
 | `Estilo livro de colorir não instalado` | Rode o instalador de novo: baixa só esse arquivo (~170 MB). |
 | `Pollinations sem chave` | Crie a chave (seção 3) ou use o gerador local / a nuvem. |
+| `Cloudflare sem chaves` | Faça os 4 passos da seção 1 (os dois segredos no GitHub). |
+| `acabou a cota grátis do dia` | Espere a meia-noite UTC (21h em Brasília) ou gere com o gerador `github`. |
 | A interface não abre | Dê dois cliques em `reiniciar-interface.bat` e veja a mensagem na janela preta. |
 | Erro de driver no PyTorch | Atualize o driver da NVIDIA e rode o instalador de novo. |
 | Página com desenho estranho | Veja o `bruta_NNN.png` (o original da IA) e gere a página de novo com outra semente. |

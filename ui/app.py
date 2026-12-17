@@ -16,6 +16,12 @@ from ui.jobs import JobBusy, JobManager
 
 LINEART_METHODS = ["enhanced", "standard", "detailed"]
 
+SUITES = {
+    "qa": ["test_quality_assurance.py", "--full"],
+    "coverage": ["test_expanded_coverage.py"],
+    "lineart": ["test_improved_lineart.py", "--quick"],
+}
+
 
 def _open_in_explorer(path: str) -> None:
     subprocess.run(["explorer", path], check=False)
@@ -81,6 +87,19 @@ def create_app(output_dir: str | Path | None = None, run_cmd=None) -> Flask:
     @app.get("/api/status")
     def api_status():
         return app.extensions["jobs"].snapshot()
+
+    @app.post("/api/tests")
+    def api_tests():
+        data = request.get_json(silent=True) or {}
+        suite = str(data.get("suite", ""))
+        if suite not in SUITES:
+            return {"error": "unknown suite", "valid": sorted(SUITES)}, 400
+        argv = [sys.executable, "-X", "utf8", *SUITES[suite]]
+        try:
+            app.extensions["jobs"].submit("test", argv, f"testes: {suite}")
+        except JobBusy:
+            return {"error": "busy"}, 409
+        return {"ok": True}, 202
 
     @app.get("/api/books")
     def api_books():

@@ -151,3 +151,36 @@ def test_open_folder_rejects_unknown(books_app):
     client = books_app.test_client()
     resp = client.post("/api/book/nao-existe/open")
     assert resp.status_code == 404
+
+
+def test_tests_enqueue_valid_suite():
+    seen = {}
+
+    def fake(argv, on_line):
+        seen["argv"] = argv
+        on_line("ok")
+        return 0
+
+    app = create_app(run_cmd=fake)
+    client = app.test_client()
+    resp = client.post("/api/tests", json={"suite": "qa"})
+    assert resp.status_code == 202
+
+    status = poll_done(client)
+    assert status["job"]["kind"] == "test"
+    assert "-X" in seen["argv"]
+    assert "utf8" in seen["argv"]
+    assert any("test_quality_assurance.py" in arg for arg in seen["argv"])
+
+
+def test_unknown_suite_rejected():
+    def fake(argv, on_line):  # pragma: no cover - must never run
+        raise AssertionError("nothing must be enqueued for an unknown suite")
+
+    app = create_app(run_cmd=fake)
+    client = app.test_client()
+    resp = client.post("/api/tests", json={"suite": "xyz"})
+    assert resp.status_code == 400
+    status = client.get("/api/status").get_json()
+    assert status["job"] is None
+    assert status["busy"] is False

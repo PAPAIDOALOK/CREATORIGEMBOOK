@@ -6,8 +6,20 @@ Setup validado nesta máquina em **2026-12-17**. Todos os comandos marcados como
 
 ## Requisitos
 
-- **Python 3.12** — o `python` do PATH desta máquina é o 3.15, usado apenas como exceção; o ambiente deste projeto é 3.12 por compatibilidade com o OpenCV.
-- **Internet** — o backend padrão `pollinations` é gratuito e não exige chave de API.
+- **Python 3.12** — o `python` do PATH desta máquina é o 3.15; este projeto usa sempre o 3.12, por compatibilidade com o OpenCV. Confira com `py -0p` que a entrada `3.12` aparece na lista.
+- **Internet** — necessária em dois momentos: no `pip install` e na geração (o backend padrão `pollinations` é gratuito e não exige chave de API).
+
+## De onde veio esta pasta
+
+Esta pasta foi criada com (ambos os comandos executados com sucesso em 2026-12-17) ✅:
+
+```powershell
+cd "C:\Users\ORIGEM\Documents\Projeto Padrão"
+git clone https://github.com/ElliottSax/coloring-books.git "C:\Users\ORIGEM\Documents\Projeto Padrão\CREATORIGEMBOOK"
+py -0p   # confirme que Python 3.12 aparece na lista antes de seguir
+```
+
+> Os documentos deste projeto (`README-CREATORIGEMBOOK.md`, `docs/superpowers/`) existem apenas nesta cópia local — o repo original do GitHub não os tem.
 
 ## Primeira vez (setup) ✅
 
@@ -46,12 +58,23 @@ Saída (gerada em `output\Mystical_Mandalas_20261217_100351\`):
 
 Flags principais (do `--help` do próprio script): `--theme` (tema), `--pages N` (padrão 30), `--pdf` (gera o PDF), `--backend {pollinations,huggingface,replicate}` (padrão `pollinations`), `--lineart-method {enhanced,standard,detailed}` (padrão `enhanced`), `--force-lineart`, `--title`, `--output`.
 
-Outros scripts do repositório (**não testados** nesta máquina): `batch_generator.py` (vários livros), `complete_book_workflow.py` (fluxo completo), `cover_generator.py` / `generate_covers.py` (capas), `test_improved_lineart.py --quick` (teste de qualidade da arte de linha — `--help` validado ✅).
+Outros scripts do repositório (**não testados** nesta máquina): `batch_generator.py` (vários livros), `complete_book_workflow.py` (fluxo completo), `cover_generator.py` / `generate_covers.py` (capas).
+
+## Suíte de testes (validada) ✅
+
+```powershell
+.\venv\Scripts\python.exe -X utf8 test_quality_assurance.py --full   # ✅ 6/6 unit + integração
+.\venv\Scripts\python.exe -X utf8 test_expanded_coverage.py          # ✅ 11/11
+.\venv\Scripts\python.exe -X utf8 test_improved_lineart.py --quick   # ✅ SUCCESS
+```
+
+> O `-X utf8` é **obrigatório** no Windows: sem ele, esses scripts quebram no banner com caracteres Unicode (o stdout usa cp1252). Os dois últimos usam rede (Pollinations).
 
 ## Avisos conhecidos
 
-- **DPI 299.9994:** na primeira geração o gerador avisou `DPI metadata is (299.9994, 299.9994), should be 300`. É arredondamento do upscale para 2550×3300; a KDP aceita (arredonda para 300). Não é erro de instalação.
+- **DPI 299.9994:** na primeira geração o gerador avisou `DPI metadata is (299.9994, 299.9994), should be 300`. É arredondamento do upscale para 2550×3300 — valor muito próximo de 300; **a aceitação na KDP não foi testada** (fora do escopo deste setup). Não é erro de instalação.
 - **Pollinations.ai fora do ar:** se o serviço falhar, a geração mostra erro HTTP/timeout. A instalação e o `--list-themes` continuam funcionando — o problema seria do serviço, não do ambiente.
+- **Pollinations degradado pode demorar:** cada página espera até 120 s e ainda tenta de novo por até 180 s antes de desistir — com `--pages 30`, um serviço ruim pode parecer travado por **~5 minutos por página**. Um erro `503` pontual já foi observado em 2026-12-17; repetir a execução resolveu.
 - **Sempre use `.\venv\Scripts\python.exe`**, nunca `python` solto: o `python` do PATH é o 3.15 do sistema.
 
 ## Documentos do projeto

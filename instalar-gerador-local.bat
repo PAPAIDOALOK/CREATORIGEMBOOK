@@ -15,7 +15,9 @@ echo.
 echo === 4/4 Conferencia ===
 venv\Scripts\python.exe -X utf8 coloring_book_generator.py --check-local || goto erro
 echo.
-echo Pronto! Feche e abra a interface de novo (reiniciar-interface.bat).
+echo Pronto! Reiniciando a interface com o gerador local...
+call reiniciar-interface.bat
+echo A interface foi reiniciada numa janela nova (http://127.0.0.1:5000).
 pause
 exit /b 0
 :erro

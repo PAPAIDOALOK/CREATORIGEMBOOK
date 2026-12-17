@@ -146,8 +146,11 @@ def _carregar_pipeline() -> Any:
     if dispositivo == "cpu":
         pipe.text_encoder.to(torch.bfloat16)
         pipe.text_encoder_2.to(torch.bfloat16)
-        pipe.enable_vae_tiling()  # decodificar 896 x 1152 de uma vez pede vários GB a mais
-        pipe.enable_attention_slicing()
+        # decodificar 896 x 1152 de uma vez pede vários GB a mais; os nomes mudam entre versões do diffusers
+        if hasattr(pipe.vae, "enable_tiling"):
+            pipe.vae.enable_tiling()
+        if hasattr(pipe, "enable_attention_slicing"):
+            pipe.enable_attention_slicing()
         pipe._creatorigem_processador = True
     pipe.scheduler = EulerDiscreteScheduler.from_config(pipe.scheduler.config, timestep_spacing="trailing")
     pipe.set_progress_bar_config(disable=True)

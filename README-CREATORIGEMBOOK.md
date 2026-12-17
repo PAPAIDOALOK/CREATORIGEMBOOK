@@ -67,8 +67,8 @@ As páginas são geradas **na placa NVIDIA deste computador**, com Stable Diffus
 (openrail++) permitem vender as imagens. A interface usa só este gerador.
 
 **Instalar (uma vez):** dê dois cliques em `instalar-gerador-local.bat`. Ele instala o PyTorch para NVIDIA (CUDA 12.6)
-e as bibliotecas no `venv`, baixa uns **7 GB** de modelos para `modelos\` (fora do git) e confere tudo. Se a
-internet cair no meio, rode de novo: o que já baixou não baixa outra vez. Depois, `reiniciar-interface.bat`.
+e as bibliotecas no `venv`, baixa uns **7 GB** de modelos para `modelos\` (fora do git) confere tudo e, se
+estiver pronto, reinicia a interface sozinho. Se a internet cair no meio, rode de novo: o que já baixou não baixa outra vez.
 
 **Conferir:** `.\venv\Scripts\python.exe -X utf8 coloring_book_generator.py --check-local` (sai com 0 quando está
 pronto). A aba **Status** da interface mostra a mesma coisa, com o nome e a memória da placa.

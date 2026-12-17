@@ -70,6 +70,33 @@ Outros scripts do repositório (**não testados** nesta máquina): `batch_genera
 
 > O `-X utf8` é **obrigatório** no Windows: sem ele, esses scripts quebram no banner com caracteres Unicode (o stdout usa cp1252). Os dois últimos usam rede (Pollinations).
 
+## Interface web (validada) ✅
+
+O projeto tem uma interface local no navegador (Flask), em cima do CLI — nenhum arquivo original foi alterado.
+
+```powershell
+# 1) instalar as dependências da UI (uma vez)
+.\venv\Scripts\python.exe -m pip install -r requirements-ui.txt
+
+# 2) abrir a interface (abre o servidor; o navegador vai para http://127.0.0.1:5000)
+.\venv\Scripts\python.exe -X utf8 ui\app.py
+```
+
+Quatro abas:
+
+- **Gerar** — escolhe tema (17), título, páginas e arte de linha; botão **▶ GERAR** com barra de progresso ao vivo (`página N/M`) e log em tempo real.
+- **Galeria** — cartões dos livros em `output/` com miniatura da 1ª página, botões **Abrir PDF** e **Abrir pasta**.
+- **Testes** — roda os 3 scripts da suíte acima pela interface (mesmos comandos, com `-X utf8`) e mostra ✅/❌ com a saída.
+- **Status** — fila (livre/ocupada), último trabalho, resultado (`exit 0`) e log rolante (erros `503`, avisos de DPI).
+
+Notas: o servidor escuta **só na sua máquina** (`127.0.0.1`); a fila fica **em memória** (reiniciou o servidor, zerou); só roda **uma geração/teste por vez** (evita rate-limit do Pollinations); a geração usa o mesmo backend `pollinations` do CLI. Validado de ponta a ponta em 2026-12-17: geração real de 1 página pela interface → `exit 0` → livro com PDF na galeria.
+
+Testes da própria interface:
+
+```powershell
+.\venv\Scripts\python.exe -m pytest ui\ -v   # ✅ 11 passed
+```
+
 ## Avisos conhecidos
 
 - **DPI 299.9994:** na primeira geração o gerador avisou `DPI metadata is (299.9994, 299.9994), should be 300`. É arredondamento do upscale para 2550×3300 — valor muito próximo de 300; **a aceitação na KDP não foi testada** (fora do escopo deste setup). Não é erro de instalação.

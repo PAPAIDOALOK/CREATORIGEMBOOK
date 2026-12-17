@@ -378,16 +378,17 @@ except Exception as e:
 # --- Conversão para traço -------------------------------------------------------------------
 # Largura mínima do traço na página final (pixels a 300 dpi) para cada método.
 LARGURA_TRACO = {"enhanced": 11, "standard": 7, "detailed": 4}
+TONS = 4  # quantos tons de cinza separam as regiões do desenho
 MARGEM_PAGINA_POL = 0.5  # área livre em volta do desenho (a KDP pede no mínimo 0,375 pol)
 
 
 def extrair_traco(img, method: str = "enhanced", target_size: tuple = (2550, 3300)):
     """Transforma a imagem da IA em traço preto e branco, pronto para colorir.
 
-    - Usa as linhas que a IA desenhou (pixels escuros), sem procurar bordas nelas:
-      assim o contorno sai inteiro e único, e áreas pretas pequenas (pupilas) continuam cheias.
-    - Onde duas cores se encostam sem linha escura, a borda entre elas vira linha.
-    - Manchas pretas grandes viram só o contorno (para poder colorir dentro).
+    - Separa a imagem em poucos tons; a borda entre dois tons vira linha. Funciona com desenho
+      só de traço e com desenho sombreado (a IA às vezes ignora o pedido de "só traço").
+    - Linhas pretas finas e áreas pretas pequenas (pupilas) ficam cheias, sem virar linha dupla.
+    - Manchas pretas grandes (cabelo, capa) viram só o contorno, para poder colorir dentro.
     - Tira sujeira, fecha falhas pequenas, engrossa o traço até a largura do método.
     - Encaixa o desenho na página sem esticar, com margem branca em volta.
     Devolve uma matriz uint8 (0 = tinta, 255 = papel) do tamanho target_size.
@@ -400,33 +401,42 @@ def extrair_traco(img, method: str = "enhanced", target_size: tuple = (2550, 330
     altura, largura = img.shape[:2]
     escala_px = max(altura, largura) / 1024.0  # 1.0 para uma imagem de ~1024 px
 
-    # 1. Tinta: os pixels escuros que a IA desenhou.
-    cinza = cv2.medianBlur(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), 3)
-    otsu, _ = cv2.threshold(cinza, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-    limite = min(otsu, 110)  # nunca chama de tinta uma cor média ou clara
-    tinta = (cinza < limite).astype(np.uint8)
+    # 1. Separa a imagem em poucos tons (preto, cinzas, branco). Desenho só de traço ou com sombra,
+    #    as áreas de mesmo tom viram regiões; a linha da página nasce da borda entre elas.
+    suave = cv2.bilateralFilter(img, 9, 50, 50)
+    suave = cv2.bilateralFilter(suave, 9, 50, 50)
+    cinza = cv2.cvtColor(suave, cv2.COLOR_BGR2GRAY)
+    amostra = cinza.reshape(-1, 1).astype(np.float32)
+    criterio = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 20, 1.0)
+    cv2.setRNGSeed(7)
+    _, rotulos, centros = cv2.kmeans(amostra, TONS, None, criterio, 3, cv2.KMEANS_PP_CENTERS)
+    ordem = np.argsort(np.argsort(centros.ravel()))  # 0 = tom mais escuro
+    tons = ordem[rotulos.ravel()].reshape(cinza.shape).astype(np.uint8)
+    centros_ordenados = np.sort(centros.ravel())
+    # regiões pequenas demais somem no tom da vizinhança
+    tons = cv2.medianBlur(tons, 5)
+    tons = cv2.medianBlur(tons, 5)
 
-    # 2. Manchas pretas grandes: fica só uma faixa de contorno.
-    dist = cv2.distanceTransform(tinta, cv2.DIST_L2, 5)
-    grossa = max(6.0, 0.03 * max(altura, largura))
-    if (dist > grossa).any():
-        n, rot = cv2.connectedComponents(tinta)
+    # 2. Tinta fina: o tom mais escuro (se for escuro de verdade) em partes finas fica cheio, como está
+    #    (linhas do desenho, pupilas). Manchas escuras grossas (cabelo, capa) ficam só com o contorno.
+    tinta = np.zeros(cinza.shape, np.uint8)
+    if centros_ordenados[0] < 110:
+        escuro = (tons == 0).astype(np.uint8)
+        dist = cv2.distanceTransform(escuro, cv2.DIST_L2, 5)
+        grossa = max(6.0, 0.03 * max(altura, largura))
+        n, rot = cv2.connectedComponents(escuro)
         maximos = np.zeros(n, np.float32)
         np.maximum.at(maximos, rot.ravel(), dist.ravel())
-        manchas = (maximos > grossa)[rot] & (tinta > 0)
-        faixa = 3.0 * escala_px
-        tinta[manchas & (dist > faixa)] = 0
+        tinta = ((maximos <= grossa)[rot] & (escuro > 0)).astype(np.uint8)
+        tons[tinta > 0] = 255  # a tinta fina não conta como região (senão a linha sai dupla)
 
-    # 3. Bordas entre cores sem linha escura no meio.
-    suave = cv2.bilateralFilter(img, 9, 60, 60)
-    lab = cv2.cvtColor(suave, cv2.COLOR_BGR2LAB)
-    bordas = np.zeros(tinta.shape, np.uint8)
-    for canal in cv2.split(lab):
-        bordas |= cv2.Canny(canal, 40, 110)
-    perto_da_tinta = cv2.dilate(tinta, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
-    bordas = ((bordas > 0) & (perto_da_tinta == 0)).astype(np.uint8)
-    # a borda de uma cor lisa sai como duas linhas finas paralelas: junta numa só
-    bordas = cv2.morphologyEx(bordas, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
+    # 3. Linha na borda entre dois tons diferentes (fora da tinta fina).
+    bordas = np.zeros(cinza.shape, np.uint8)
+    bordas[:, 1:] |= (tons[:, 1:] != tons[:, :-1])
+    bordas[1:, :] |= (tons[1:, :] != tons[:-1, :])
+    bordas[tons == 255] = 0
+    perto_da_tinta = cv2.dilate(tinta, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
+    bordas[(perto_da_tinta > 0) & (tinta == 0)] = 0
     bordas = cv2.dilate(bordas, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3)))  # 1 px some ao ampliar
 
     traco = tinta | bordas

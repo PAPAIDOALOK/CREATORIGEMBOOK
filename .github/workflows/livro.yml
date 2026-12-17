@@ -17,10 +17,10 @@ on:
       titulo: {description: "Título do livro", required: true, default: "Teste"}
       por_parte: {description: "Páginas por máquina (só no gerador github)", required: true, default: "2"}
       gerador:
-        description: "cloudflare = rápido (segundos por página, cota grátis diária); github = modelo próprio, lento"
+        description: "github = padrão, sem conta (uns 6 min por página, várias ao mesmo tempo); cloudflare = rápido, precisa dos segredos CLOUDFLARE_*"
         type: choice
-        options: [cloudflare, github]
-        default: cloudflare
+        options: [github, cloudflare]
+        default: github
 
 permissions:
   contents: write
@@ -54,11 +54,11 @@ jobs:
           if os.environ.get("IN_TEMA"):
               p = {"tema": os.environ["IN_TEMA"], "paginas": int(os.environ["IN_PAGINAS"]),
                    "titulo": os.environ["IN_TITULO"], "por_parte": int(os.environ["IN_POR_PARTE"]),
-                   "gerador": os.environ.get("IN_GERADOR") or "cloudflare"}
+                   "gerador": os.environ.get("IN_GERADOR") or "github"}
           else:
               p = json.load(open("pedidos/pedido.json", encoding="utf-8"))
           p.setdefault("por_parte", 2)
-          p.setdefault("gerador", "cloudflare")
+          p.setdefault("gerador", "github")
           if p["gerador"] == "cloudflare":
               p["por_parte"] = int(p["paginas"])  # uma máquina só: a Cloudflare faz cada página em segundos
           temas = json.load(open("themes/themes.json", encoding="utf-8"))

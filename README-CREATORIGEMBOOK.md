@@ -17,9 +17,9 @@ christmas, halloween, celtic, japanese, space, food, architecture, `cute_heroes`
 
 | Jeito | Precisa instalar? | Precisa de chave? | Velocidade | Para quem |
 |---|---|---|---|---|
-| **1. Nuvem do GitHub + Cloudflare** (recomendado) | Não | Sim, grátis (uma vez) | Rápida: segundos por página | Quem quer livros rápidos sem o PC |
-| **1a. Nuvem do GitHub, modelo próprio** | Não | Não | Lenta por página, mas várias ao mesmo tempo | Quem quer o traço do estilo livro de colorir |
-| **1b. Kaggle** (placa de vídeo grátis) | Não | Não | Rápida: segundos por página | Quem quer livros rápidos de graça |
+| **1. Nuvem do GitHub** (padrão, recomendado) | Não | Não | ~6 min por página, várias ao mesmo tempo | Todo mundo: é só pedir |
+| **1b. Nuvem do GitHub + Cloudflare** (opcional) | Não | Sim, grátis (uma vez) | Segundos por página | Quem quer livros mais rápidos |
+| **1c. Kaggle** (placa de vídeo grátis) | Não | Não | Rápida: segundos por página | Quem quer livros rápidos de graça |
 | **2. No seu PC, com a interface** | Sim, uma vez (~7 GB) | Não | Rápida com placa NVIDIA; lenta sem ela | Quem gera muitos livros |
 | **3. Pollinations (pela linha de comando)** | Só o básico | Sim (grátis) | Rápida | Testes rápidos |
 
@@ -27,33 +27,7 @@ Todos usam a mesma conversão de traço e montam o mesmo PDF.
 
 ---
 
-## 1. Gerar na nuvem do GitHub com a Cloudflare (rápido, sem instalar nada)
-
-O botão **Gerar livro** do GitHub usa, por padrão, o **Cloudflare Workers AI** (modelo FLUX.1 schnell, licença
-Apache 2.0, pode vender). Cada página sai em segundos. A Cloudflare dá **10.000 "neurons" grátis por dia**, sem
-cartão: com as configurações daqui, umas **130 páginas por dia**. A cota volta à meia-noite UTC (21h em Brasília).
-
-### Ligar a Cloudflare (uma vez, ~5 minutos)
-
-1. **Conta:** crie em https://dash.cloudflare.com/sign-up (grátis, sem cartão) e confirme o e-mail.
-2. **Abrir a página certa:** no painel da Cloudflare, abra **Workers AI** (menu da esquerda, em **AI**) e clique em
-   **Use REST API**.
-3. **Token e Account ID:** clique em **Create a Workers AI API Token** → **Create API Token** → **Copy API Token**
-   (guarde: é o token). Na mesma página, copie o valor de **Account ID**.
-4. **Guardar no GitHub:** abra https://github.com/PAPAIDOALOK/CREATORIGEMBOOK/settings/secrets/actions →
-   **New repository secret** duas vezes:
-   - Name `CLOUDFLARE_ACCOUNT_ID`, Secret: o Account ID;
-   - Name `CLOUDFLARE_API_TOKEN`, Secret: o token.
-
-Os segredos do GitHub ficam escondidos (nem aparecem nos registros). Nunca cole o token em conversa ou no código.
-
-No PC (opcional): crie `cloudflare.txt` na pasta do projeto com o Account ID na 1ª linha e o token na 2ª (ele fica
-fora do Git) e gere com `--backend cloudflare`.
-
-Pronto: o **Gerar livro** (abaixo) já usa a Cloudflare. Para usar o modelo próprio (mais lento, com o estilo livro
-de colorir), escolha **gerador → github** ao pedir o livro.
-
-## 1a. Pedir e pegar o livro na nuvem do GitHub
+## 1. Pedir e pegar o livro na nuvem do GitHub (padrão, sem conta)
 
 O GitHub roda o gerador de graça nos computadores dele (o repositório é público). Cada máquina gera algumas
 páginas ao mesmo tempo que as outras; no fim, uma máquina junta tudo e monta o PDF.
@@ -69,7 +43,7 @@ páginas ao mesmo tempo que as outras; no fim, uma máquina junta tudo e monta o
    - **Quantas páginas**: de 1 a 100.
    - **Título do livro**.
    - **Páginas por máquina**: deixe `2` (só vale para o gerador `github`).
-   - **gerador**: `cloudflare` (rápido, padrão) ou `github` (modelo próprio, lento).
+   - **gerador**: `github` (padrão, sem conta) ou `cloudflare` (rápido, só depois da seção 1b).
 4. Clique no botão verde **Run workflow**.
 
 **Ou pelo Claude:** peça "gera um livro de 30 páginas do tema X" e ele dispara daqui.
@@ -100,7 +74,34 @@ Para baixar o PDF: clique nele e depois em **Download raw file** (ícone de seta
 
 ---
 
-## 1b. Gerar no Kaggle (placa de vídeo grátis, rápido)
+## 1b. Opcional: Cloudflare (mais rápido, precisa de conta)
+
+O botão **Gerar livro** do GitHub pode usar o **Cloudflare Workers AI** (modelo FLUX.1 schnell, licença
+Apache 2.0, pode vender). Cada página sai em segundos. A Cloudflare dá **10.000 "neurons" grátis por dia**, sem
+cartão: com as configurações daqui, umas **130 páginas por dia**. A cota volta à meia-noite UTC (21h em Brasília).
+
+### Ligar a Cloudflare (uma vez, ~5 minutos)
+
+1. **Conta:** crie em https://dash.cloudflare.com/sign-up (grátis, sem cartão) e confirme o e-mail.
+2. **Abrir a página certa:** no painel da Cloudflare, abra **Workers AI** (menu da esquerda, em **AI**) e clique em
+   **Use REST API**.
+3. **Token e Account ID:** clique em **Create a Workers AI API Token** → **Create API Token** → **Copy API Token**
+   (guarde: é o token). Na mesma página, copie o valor de **Account ID**.
+4. **Guardar no GitHub:** abra https://github.com/PAPAIDOALOK/CREATORIGEMBOOK/settings/secrets/actions →
+   **New repository secret** duas vezes:
+   - Name `CLOUDFLARE_ACCOUNT_ID`, Secret: o Account ID;
+   - Name `CLOUDFLARE_API_TOKEN`, Secret: o token.
+
+Os segredos do GitHub ficam escondidos (nem aparecem nos registros). Nunca cole o token em conversa ou no código.
+
+No PC (opcional): crie `cloudflare.txt` na pasta do projeto com o Account ID na 1ª linha e o token na 2ª (ele fica
+fora do Git) e gere com `--backend cloudflare`.
+
+Depois disso, ao pedir o livro, escolha **gerador → cloudflare**. Sem os segredos, use o padrão **github**.
+
+---
+
+## 1c. Gerar no Kaggle (placa de vídeo grátis, rápido)
 
 O Kaggle (do Google) empresta de graça duas placas de vídeo T4 por até 30 horas por semana, sem cartão. Com
 elas cada página leva segundos, com o mesmo estilo livro de colorir da nuvem do GitHub.

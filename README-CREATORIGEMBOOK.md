@@ -118,7 +118,7 @@ O projeto tem uma interface local no navegador (Flask), em cima do CLI — nenhu
 
 Quatro abas:
 
-- **Gerar** — escolhe tema (17), título, páginas e arte de linha; botão **▶ GERAR** com barra de progresso ao vivo (`página N/M`) e log em tempo real.
+- **Gerar** — escolhe tema (19), título, páginas e arte de linha; botão **▶ GERAR** com barra de progresso ao vivo (`página N/M`) e log em tempo real.
 - **Galeria** — cartões dos livros em `output/` com miniatura da 1ª página, botões **Abrir PDF** e **Abrir pasta**.
 - **Testes** — roda os 3 scripts da suíte acima pela interface (mesmos comandos, com `-X utf8`) e mostra ✅/❌ com a saída.
 - **Status** — fila (livre/ocupada), último trabalho, resultado (`exit 0`) e log rolante (erros `503`, avisos de DPI).

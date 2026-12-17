@@ -59,5 +59,7 @@ O parceiro quer o projeto **como ele é** — clone fiel, sem reconstrução —
 ## 9. Teste de aceitação
 
 - `python coloring_book_generator.py --list-themes` lista os 7 temas.
+
+> **Errata (2026-12-17):** o código v2.2.1 deste repo lista **17** temas; os 7 originais estão todos presentes. Correção detalhada em `README-CREATORIGEMBOOK.md`.
 - Geração de 1 página produz PNG em `output/` e, com `--pdf`, um PDF 300 DPI.
 - `README-CREATORIGEMBOOK.md` permite repetir tudo do zero seguindo só o documento.

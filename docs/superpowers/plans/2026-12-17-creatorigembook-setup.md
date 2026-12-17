@@ -77,6 +77,8 @@ git commit -m "docs: design e plano do setup CREATORIGEMBOOK"
 Run: `venv\Scripts\python.exe coloring_book_generator.py --list-themes`
 Expected: saída lista os 7 temas (`mandalas`, `animals`, `nature`, `geometric`, `fantasy`, `patterns`, `inspirational`) e exit 0 — prova que o código roda no 3.12 sem alteração (Review Focus 3).
 
+> **Errata (execução em 2026-12-17):** o repo v2.2.1 lista **17** temas — os 7 esperados estavam todos presentes; aceitação cumprida. Detalhe no `README-CREATORIGEMBOOK.md`.
+
 - [ ] **Step 2: Ajuda do script de teste**
 
 Run: `venv\Scripts\python.exe test_improved_lineart.py --help`

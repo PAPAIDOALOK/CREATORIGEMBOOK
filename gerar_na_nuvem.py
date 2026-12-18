@@ -60,7 +60,7 @@ def lista_paginas(texto: str) -> list[int]:
 
 
 def gerar(tema: str, paginas: int, parte: int, por_parte: int, saida: Path, metodo: str = "enhanced",
-          gerador=None, backend: str = "local", so_paginas: list[int] | None = None) -> dict:
+          gerador=None, backend: str = "local", so_paginas: list[int] | None = None, variante: int = 0) -> dict:
     """Gera as páginas desta parte em `saida`: page_NNN.png (traço final) e bruta_NNN.png (o que a IA desenhou)."""
     import coloring_book_generator as cbg
 
@@ -92,8 +92,9 @@ def gerar(tema: str, paginas: int, parte: int, por_parte: int, saida: Path, meto
     for i in indices:
         pedido = pedido_da_pagina(prompts, variacoes, i)
         inicio = time.time()
-        bruta = desenhar(pedido, semente=SEMENTE_BASE + i)
-        item = {"pagina": i + 1, "pedido": pedido, "semente": SEMENTE_BASE + i}
+        semente = SEMENTE_BASE + i + 1000 * variante  # outra variante = outro desenho para a mesma página
+        bruta = desenhar(pedido, semente=semente)
+        item = {"pagina": i + 1, "pedido": pedido, "semente": semente}
         if bruta:
             (saida / f"bruta_{i + 1:03d}.png").write_bytes(bruta)
             final = bruta if colorido else gen._post_process_image(bruta)
@@ -159,6 +160,7 @@ def main(argv=None) -> int:
     g.add_argument("--metodo", default="enhanced")
     g.add_argument("--backend", choices=["local", "cloudflare"], default="local")
     g.add_argument("--so-paginas", default="", help="refazer só estas páginas, ex.: 7,8,29-30")
+    g.add_argument("--variante", type=int, default=0, help="1, 2... = outro desenho (outra semente) para as mesmas páginas")
     g.add_argument("--saida", type=Path, required=True)
     m = sub.add_parser("montar")
     m.add_argument("--tema", required=True)
@@ -171,7 +173,7 @@ def main(argv=None) -> int:
         return 0
     if args.comando == "gerar":
         r = gerar(args.tema, args.paginas, args.parte, args.por_parte, args.saida, args.metodo, backend=args.backend,
-                  so_paginas=lista_paginas(args.so_paginas))
+                  so_paginas=lista_paginas(args.so_paginas), variante=args.variante)
         return 0 if all(x["ok"] for x in r["paginas"]) else 1
     montar(args.tema, args.titulo, args.entrada, args.saida)
     return 0

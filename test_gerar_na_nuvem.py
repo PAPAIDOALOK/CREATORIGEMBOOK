@@ -83,3 +83,9 @@ def test_refazer_so_algumas_paginas(tmp_path):
         nv.gerar("cute_heroes", 30, parte, 2, tmp_path / f"p{parte}", gerador=falso, so_paginas=[7, 8, 29, 30])
     assert falso.sementes == [nv.SEMENTE_BASE + i for i in (6, 7, 28, 29)]
     assert (tmp_path / "p1" / "page_030.png").exists()
+
+
+def test_variante_muda_a_semente(tmp_path):
+    falso = GeradorFalso()
+    nv.gerar("cute_heroes", 30, 0, 1, tmp_path / "v", gerador=falso, so_paginas=[12], variante=2)
+    assert falso.sementes == [nv.SEMENTE_BASE + 11 + 2000]

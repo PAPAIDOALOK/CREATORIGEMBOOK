@@ -17,6 +17,7 @@ on:
       titulo: {description: "Título do livro", required: true, default: "Teste"}
       por_parte: {description: "Páginas por máquina (só no gerador github)", required: true, default: "2"}
       so_paginas: {description: "Refazer só estas páginas (ex.: 7,8,29-30); vazio = todas", required: false, default: ""}
+      variante: {description: "0 = desenho original; 1, 2... = outro desenho para as mesmas páginas", required: false, default: "0"}
       gerador:
         description: "github = padrão, sem conta (uns 6 min por página, várias ao mesmo tempo); cloudflare = rápido, precisa dos segredos CLOUDFLARE_*"
         type: choice
@@ -41,6 +42,7 @@ jobs:
       partes: ${{ steps.p.outputs.partes }}
       gerador: ${{ steps.p.outputs.gerador }}
       so_paginas: ${{ steps.p.outputs.so_paginas }}
+      variante: ${{ steps.p.outputs.variante }}
     steps:
       - uses: actions/checkout@v4
       - id: p
@@ -51,6 +53,7 @@ jobs:
           IN_POR_PARTE: ${{ inputs.por_parte }}
           IN_GERADOR: ${{ inputs.gerador }}
           IN_SO_PAGINAS: ${{ inputs.so_paginas }}
+          IN_VARIANTE: ${{ inputs.variante }}
         run: |
           python - <<'EOF' >> "$GITHUB_OUTPUT"
           import json, os
@@ -69,8 +72,9 @@ jobs:
           assert 1 <= int(p["paginas"]) <= 100
           import gerar_na_nuvem as nv
           p["so_paginas"] = os.environ.get("IN_SO_PAGINAS", "") or p.get("so_paginas", "")
+          p["variante"] = int(os.environ.get("IN_VARIANTE") or p.get("variante", 0))
           lista = nv.lista_paginas(p["so_paginas"])
-          for k in ("tema", "paginas", "titulo", "por_parte", "gerador", "so_paginas"):
+          for k in ("tema", "paginas", "titulo", "por_parte", "gerador", "so_paginas", "variante"):
               print(f"{k}={p[k]}")
           total = len(lista) if lista else int(p["paginas"])
           print(f"partes={json.dumps(nv.partes(total, int(p['por_parte'])))}")
@@ -133,7 +137,7 @@ jobs:
             --paginas ${{ needs.planejar.outputs.paginas }} --parte ${{ matrix.parte }} \
             --por-parte ${{ needs.planejar.outputs.por_parte }} --saida "saida/parte_${{ matrix.parte }}" \
             --backend "$([ '${{ needs.planejar.outputs.gerador }}' = cloudflare ] && echo cloudflare || echo local)" \
-            --so-paginas "${{ needs.planejar.outputs.so_paginas }}"
+            --so-paginas "${{ needs.planejar.outputs.so_paginas }}" --variante "${{ needs.planejar.outputs.variante }}"
       - if: always()
         uses: actions/upload-artifact@v4
         with:

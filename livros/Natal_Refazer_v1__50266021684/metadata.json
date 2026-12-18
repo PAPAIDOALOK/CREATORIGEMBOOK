@@ -1,0 +1,31 @@
+{
+  "title": "Natal Refazer v1",
+  "theme": "christmas_bears",
+  "pages": 3,
+  "generated": 3,
+  "memoria_pico_gb": 14.8,
+  "gerado_em": "GitHub Actions",
+  "pages_data": [
+    {
+      "pagina": 12,
+      "pedido": "little bear cub in pajamas kneeling on a window seat, pointing at a tiny flying sleigh with reindeer, light sky with big snowflakes, simple bright room, cute cartoon style",
+      "semente": 20262228,
+      "ok": true,
+      "segundos": 433.1
+    },
+    {
+      "pagina": 23,
+      "pedido": "kind old badger in a cardigan smiling at his round wooden door, a bear cub, a bunny and a fox singing a Christmas carol in the snow, cute cartoon style",
+      "semente": 20262239,
+      "ok": true,
+      "segundos": 533.9
+    },
+    {
+      "pagina": 30,
+      "pedido": "little bear cub asleep in a cozy bed hugging a small bell, simple bedroom, window with a crescent moon and a few stars, cute cartoon style",
+      "semente": 20262246,
+      "ok": true,
+      "segundos": 522.3
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "title": "Cozy Christmas Bears Faltantes",
+  "theme": "christmas_bears",
+  "pages": 4,
+  "generated": 4,
+  "memoria_pico_gb": 14.7,
+  "gerado_em": "GitHub Actions",
+  "pages_data": [
+    {
+      "pagina": 7,
+      "pedido": "little bear cub sitting at a wooden table writing a letter to Santa by candlelight, cute cartoon style",
+      "semente": 20261223,
+      "ok": true,
+      "segundos": 640.2
+    },
+    {
+      "pagina": 8,
+      "pedido": "cute owl flying over snowy pine trees carrying an envelope in her beak, little bear cub waving goodbye, cute cartoon style",
+      "semente": 20261224,
+      "ok": true,
+      "segundos": 637.5
+    },
+    {
+      "pagina": 29,
+      "pedido": "little bear cub hugging his friends bunny, fox and owl in front of a decorated Christmas tree, cute cartoon style",
+      "semente": 20261245,
+      "ok": true,
+      "segundos": 448.9
+    },
+    {
+      "pagina": 30,
+      "pedido": "little bear cub sleeping in a cozy bed holding a small bell, moon and stars outside the window, cute cartoon style",
+      "semente": 20261246,
+      "ok": true,
+      "segundos": 475.9
+    }
+  ]
+}

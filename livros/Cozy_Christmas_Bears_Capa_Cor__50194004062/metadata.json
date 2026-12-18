@@ -1,0 +1,38 @@
+{
+  "title": "Cozy Christmas Bears Capa Cor",
+  "theme": "christmas_bears_capa_cor",
+  "pages": 4,
+  "generated": 4,
+  "memoria_pico_gb": 14.8,
+  "gerado_em": "GitHub Actions",
+  "pages_data": [
+    {
+      "pagina": 1,
+      "pedido": "cute cartoon bear cub wearing a striped scarf and bobble hat hugging a big wrapped present in front of a decorated Christmas tree, centered, big character",
+      "semente": 20261217,
+      "ok": true,
+      "segundos": 447.3
+    },
+    {
+      "pagina": 2,
+      "pedido": "cute cartoon bear cub wearing a striped scarf and bobble hat with a bunny, a fox and an owl, snowy pine forest, Christmas, centered composition",
+      "semente": 20261218,
+      "ok": true,
+      "segundos": 491.4
+    },
+    {
+      "pagina": 3,
+      "pedido": "cute cartoon bear cub wearing a striped scarf pulling a wooden sled full of presents in the snow, Christmas, big character, centered",
+      "semente": 20261219,
+      "ok": true,
+      "segundos": 706.9
+    },
+    {
+      "pagina": 4,
+      "pedido": "cute cartoon bear family by a decorated Christmas tree with presents, cozy, centered composition",
+      "semente": 20261220,
+      "ok": true,
+      "segundos": 449.3
+    }
+  ]
+}

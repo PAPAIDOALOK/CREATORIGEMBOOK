@@ -45,8 +45,22 @@ def pedido_da_pagina(prompts: list[str], variacoes: list[str], indice: int) -> s
     return prompts[indice % len(prompts)] + variacoes[indice % len(variacoes)]
 
 
+def lista_paginas(texto: str) -> list[int]:
+    """'7,8, 29-30' -> [7, 8, 29, 30] (números de página, começando em 1)."""
+    saida = []
+    for pedaco in (texto or "").replace(" ", "").split(","):
+        if not pedaco:
+            continue
+        if "-" in pedaco:
+            a, b = pedaco.split("-")
+            saida += list(range(int(a), int(b) + 1))
+        else:
+            saida.append(int(pedaco))
+    return saida
+
+
 def gerar(tema: str, paginas: int, parte: int, por_parte: int, saida: Path, metodo: str = "enhanced",
-          gerador=None, backend: str = "local") -> dict:
+          gerador=None, backend: str = "local", so_paginas: list[int] | None = None) -> dict:
     """Gera as páginas desta parte em `saida`: page_NNN.png (traço final) e bruta_NNN.png (o que a IA desenhou)."""
     import coloring_book_generator as cbg
 
@@ -71,7 +85,11 @@ def gerar(tema: str, paginas: int, parte: int, por_parte: int, saida: Path, meto
                 return None
     saida.mkdir(parents=True, exist_ok=True)
     relatorio = {"parte": parte, "paginas": []}
-    for i in paginas_da_parte(paginas, parte, por_parte):
+    if so_paginas:  # refazer só algumas páginas (mesmo pedido e mesma semente de antes)
+        indices = [n - 1 for n in so_paginas][parte * por_parte:(parte + 1) * por_parte]
+    else:
+        indices = paginas_da_parte(paginas, parte, por_parte)
+    for i in indices:
         pedido = pedido_da_pagina(prompts, variacoes, i)
         inicio = time.time()
         bruta = desenhar(pedido, semente=SEMENTE_BASE + i)
@@ -140,6 +158,7 @@ def main(argv=None) -> int:
     g.add_argument("--por-parte", type=int, default=2)
     g.add_argument("--metodo", default="enhanced")
     g.add_argument("--backend", choices=["local", "cloudflare"], default="local")
+    g.add_argument("--so-paginas", default="", help="refazer só estas páginas, ex.: 7,8,29-30")
     g.add_argument("--saida", type=Path, required=True)
     m = sub.add_parser("montar")
     m.add_argument("--tema", required=True)
@@ -151,7 +170,8 @@ def main(argv=None) -> int:
         print(json.dumps(partes(args.paginas, args.por_parte)))
         return 0
     if args.comando == "gerar":
-        r = gerar(args.tema, args.paginas, args.parte, args.por_parte, args.saida, args.metodo, backend=args.backend)
+        r = gerar(args.tema, args.paginas, args.parte, args.por_parte, args.saida, args.metodo, backend=args.backend,
+                  so_paginas=lista_paginas(args.so_paginas))
         return 0 if all(x["ok"] for x in r["paginas"]) else 1
     montar(args.tema, args.titulo, args.entrada, args.saida)
     return 0

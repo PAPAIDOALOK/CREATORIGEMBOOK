@@ -252,6 +252,42 @@ def texto_contornado(c, texto, fonte, tamanho, x, y, cor, contorno, espessura):
     c.drawCentredString(x, y, texto)
 
 
+def arte_colorida(arte: Path) -> bool:
+    """A arte da capa é colorida (ocupa a frente inteira) ou traço preto e branco (vai num cartão branco)?"""
+    import cv2
+    img = cv2.imread(str(arte))
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+    return float((hsv[:, :, 1] > 60).mean()) > 0.15
+
+
+def preparar_frente(arte: Path, largura_pol: float, altura_pol: float, pasta: Path) -> Path:
+    """Recorta a arte colorida no formato da frente (com sangria) e escurece em degradê o alto e o pé,
+    para o título e a faixa ficarem legíveis. Devolve um JPEG de alta qualidade."""
+    import cv2
+    import numpy as np
+    img = cv2.imread(str(arte)).astype(np.float32)
+    h, w = img.shape[:2]
+    alvo = largura_pol / altura_pol
+    if w / h > alvo:  # sobra largura: corta dos dois lados
+        nw = int(round(h * alvo))
+        x0 = (w - nw) // 2
+        img = img[:, x0:x0 + nw]
+    else:
+        nh = int(round(w / alvo))
+        y0 = (h - nh) // 2
+        img = img[y0:y0 + nh]
+    h, w = img.shape[:2]
+    y = np.linspace(0, 1, h)[:, None, None]
+    topo = np.clip(1 - y / 0.30, 0, 1) ** 1.6 * 0.80   # 30% de cima
+    pe = np.clip((y - 0.80) / 0.20, 0, 1) ** 1.4 * 0.70  # 20% de baixo
+    escuro = np.array([28, 18, 120], np.float32)  # vermelho escuro (BGR)
+    a = np.maximum(topo, pe)
+    img = img * (1 - a) + escuro * a
+    saida = pasta / "_frente.jpg"
+    cv2.imwrite(str(saida), np.clip(img, 0, 255).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 95])
+    return saida
+
+
 def montar_capa(h: dict, arte: Path, miniaturas: list, num_paginas: int, saida: Path) -> dict:
     registrar_fontes()
     lombada = num_paginas * ESPESSURA_PAGINA * inch
@@ -277,17 +313,25 @@ def montar_capa(h: dict, arte: Path, miniaturas: list, num_paginas: int, saida: 
     linha1, linha2 = " ".join(titulo[:-1]), titulo[-1]  # "Cozy Christmas" / "Bears"
     texto_contornado(c, linha1, "Titulo", 66, cx, topo - 1.45 * inch, white, VERMELHO_ESCURO, 7)
     texto_contornado(c, linha2, "Titulo", 92, cx, topo - 2.55 * inch, DOURADO, VERMELHO_ESCURO, 8)
-    # arte num cartão branco com borda dourada
+    colorida = arte_colorida(arte)
+    if colorida:
+        # arte colorida na frente inteira (da lombada até a sangria de fora), por baixo do título
+        frente = preparar_frente(arte, (LARGURA + SANGRIA) / inch, H / inch, saida.parent)
+        c.drawImage(ImageReader(str(frente)), x_frente, 0, LARGURA + SANGRIA, H)
+        texto_contornado(c, linha1, "Titulo", 66, cx, topo - 1.45 * inch, white, VERMELHO_ESCURO, 7)
+        texto_contornado(c, linha2, "Titulo", 92, cx, topo - 2.55 * inch, DOURADO, VERMELHO_ESCURO, 8)
+    # arte de traço: num cartão branco com borda dourada
     cart_w, cart_h = 5.6 * inch, 6.3 * inch
     cart_x, cart_y = cx - cart_w / 2, SANGRIA + 1.55 * inch
-    c.setFillColor(white)
-    c.setStrokeColor(DOURADO)
-    c.setLineWidth(6)
-    c.roundRect(cart_x, cart_y, cart_w, cart_h, 24, stroke=1, fill=1)
-    img = ImageReader(str(arte))
-    iw, ih = img.getSize()
-    esc = min((cart_w - 0.4 * inch) / iw, (cart_h - 0.4 * inch) / ih)
-    c.drawImage(img, cx - iw * esc / 2, cart_y + (cart_h - ih * esc) / 2, iw * esc, ih * esc)
+    if not colorida:
+        c.setFillColor(white)
+        c.setStrokeColor(DOURADO)
+        c.setLineWidth(6)
+        c.roundRect(cart_x, cart_y, cart_w, cart_h, 24, stroke=1, fill=1)
+        img = ImageReader(str(arte))
+        iw, ih = img.getSize()
+        esc = min((cart_w - 0.4 * inch) / iw, (cart_h - 0.4 * inch) / ih)
+        c.drawImage(img, cx - iw * esc / 2, cart_y + (cart_h - ih * esc) / 2, iw * esc, ih * esc)
     # faixa com o subtítulo
     c.setFillColor(VERDE)
     c.setStrokeColor(DOURADO)

@@ -74,3 +74,12 @@ def test_tema_colorido_nao_vira_traco(tmp_path, monkeypatch):
     import os
     assert os.environ.get("CREATORIGEMBOOK_SEM_ESTILO") == "1"
     assert (tmp_path / "p" / "page_001.png").read_bytes() == (tmp_path / "p" / "bruta_001.png").read_bytes()
+
+
+def test_refazer_so_algumas_paginas(tmp_path):
+    assert nv.lista_paginas("7,8, 29-30") == [7, 8, 29, 30]
+    falso = GeradorFalso()
+    for parte in nv.partes(4, 2):
+        nv.gerar("cute_heroes", 30, parte, 2, tmp_path / f"p{parte}", gerador=falso, so_paginas=[7, 8, 29, 30])
+    assert falso.sementes == [nv.SEMENTE_BASE + i for i in (6, 7, 28, 29)]
+    assert (tmp_path / "p1" / "page_030.png").exists()

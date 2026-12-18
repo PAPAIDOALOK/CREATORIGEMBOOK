@@ -16,6 +16,7 @@ on:
       paginas: {description: "Quantas páginas", required: true, default: "2"}
       titulo: {description: "Título do livro", required: true, default: "Teste"}
       por_parte: {description: "Páginas por máquina (só no gerador github)", required: true, default: "2"}
+      so_paginas: {description: "Refazer só estas páginas (ex.: 7,8,29-30); vazio = todas", required: false, default: ""}
       gerador:
         description: "github = padrão, sem conta (uns 6 min por página, várias ao mesmo tempo); cloudflare = rápido, precisa dos segredos CLOUDFLARE_*"
         type: choice
@@ -39,6 +40,7 @@ jobs:
       por_parte: ${{ steps.p.outputs.por_parte }}
       partes: ${{ steps.p.outputs.partes }}
       gerador: ${{ steps.p.outputs.gerador }}
+      so_paginas: ${{ steps.p.outputs.so_paginas }}
     steps:
       - uses: actions/checkout@v4
       - id: p
@@ -48,6 +50,7 @@ jobs:
           IN_TITULO: ${{ inputs.titulo }}
           IN_POR_PARTE: ${{ inputs.por_parte }}
           IN_GERADOR: ${{ inputs.gerador }}
+          IN_SO_PAGINAS: ${{ inputs.so_paginas }}
         run: |
           python - <<'EOF' >> "$GITHUB_OUTPUT"
           import json, os
@@ -65,9 +68,12 @@ jobs:
           assert p["tema"] in temas, f"tema desconhecido: {p['tema']}"
           assert 1 <= int(p["paginas"]) <= 100
           import gerar_na_nuvem as nv
-          for k in ("tema", "paginas", "titulo", "por_parte", "gerador"):
+          p["so_paginas"] = os.environ.get("IN_SO_PAGINAS", "") or p.get("so_paginas", "")
+          lista = nv.lista_paginas(p["so_paginas"])
+          for k in ("tema", "paginas", "titulo", "por_parte", "gerador", "so_paginas"):
               print(f"{k}={p[k]}")
-          print(f"partes={json.dumps(nv.partes(int(p['paginas']), int(p['por_parte'])))}")
+          total = len(lista) if lista else int(p["paginas"])
+          print(f"partes={json.dumps(nv.partes(total, int(p['por_parte'])))}")
           EOF
 
   modelos:
@@ -90,7 +96,7 @@ jobs:
     needs: [planejar, modelos]
     if: always() && needs.planejar.result == 'success' && needs.modelos.result != 'failure'
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 40  # uma página leva ~7 min; máquina travada não segura o livro inteiro
     strategy:
       fail-fast: false
       max-parallel: 20
@@ -126,7 +132,8 @@ jobs:
           python gerar_na_nuvem.py gerar --tema "${{ needs.planejar.outputs.tema }}" \
             --paginas ${{ needs.planejar.outputs.paginas }} --parte ${{ matrix.parte }} \
             --por-parte ${{ needs.planejar.outputs.por_parte }} --saida "saida/parte_${{ matrix.parte }}" \
-            --backend "$([ '${{ needs.planejar.outputs.gerador }}' = cloudflare ] && echo cloudflare || echo local)"
+            --backend "$([ '${{ needs.planejar.outputs.gerador }}' = cloudflare ] && echo cloudflare || echo local)" \
+            --so-paginas "${{ needs.planejar.outputs.so_paginas }}"
       - if: always()
         uses: actions/upload-artifact@v4
         with:

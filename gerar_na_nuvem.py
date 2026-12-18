@@ -51,13 +51,15 @@ def gerar(tema: str, paginas: int, parte: int, por_parte: int, saida: Path, meto
     if tema not in cbg.THEMES:
         raise ValueError(f"Tema desconhecido: {tema}")
     prompts = cbg.THEMES[tema]["prompts"]
+    # livro com história: cada página tem o seu pedido exato, sem variações sorteadas
+    variacoes = cbg.PROMPT_VARIATIONS if cbg.THEMES[tema].get("variacoes", True) else [""]
     gen = gerador or cbg.ColoringBookGenerator(output_dir=str(saida), backend=backend, force_lineart=True,
                                                lineart_method=metodo)
     desenhar = gen.generate_image_cloudflare if backend == "cloudflare" else gen.generate_image_local
     saida.mkdir(parents=True, exist_ok=True)
     relatorio = {"parte": parte, "paginas": []}
     for i in paginas_da_parte(paginas, parte, por_parte):
-        pedido = pedido_da_pagina(prompts, cbg.PROMPT_VARIATIONS, i)
+        pedido = pedido_da_pagina(prompts, variacoes, i)
         inicio = time.time()
         bruta = desenhar(pedido, semente=SEMENTE_BASE + i)
         item = {"pagina": i + 1, "pedido": pedido, "semente": SEMENTE_BASE + i}

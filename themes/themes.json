@@ -233,5 +233,51 @@
       "cannabis leaf mandala with smiling faces and swirls, symmetrical funny adult coloring page",
       "cartoon cannabis leaf chef cooking giant brownies in a kitchen, humorous adult coloring book page"
     ]
+  },
+  "christmas_bears": {
+    "name": "Cozy Christmas Bears",
+    "variacoes": false,
+    "prompts": [
+      "cozy log cabin in a snowy pine forest with smoke from the chimney, little bear cub waving from the front door, cute cartoon style",
+      "cute bear family of four sitting together by a fireplace with Christmas stockings hanging on the mantel, cute cartoon style",
+      "little bear cub drawing a star on a paper calendar on the wall, Christmas decorations around, cute cartoon style",
+      "cute grandma bear with glasses and little bear cub baking gingerbread cookies in a cozy kitchen, cute cartoon style",
+      "papa bear and little bear cub pulling a wooden sled with a small pine tree through the snowy forest, cute cartoon style",
+      "mama bear lifting little bear cub to place a star on top of a decorated Christmas tree, cute cartoon style",
+      "little bear cub sitting at a wooden table writing a letter to Santa by candlelight, cute cartoon style",
+      "cute owl flying over snowy pine trees carrying an envelope in her beak, little bear cub waving goodbye, cute cartoon style",
+      "little bear cub, cute bunny and cute fox building a big smiling snowman with a carrot nose, cute cartoon style",
+      "little bear cub, cute bunny and cute fox ice skating on a frozen pond surrounded by snowy trees, cute cartoon style",
+      "snowstorm swirling around a cozy log cabin in a pine forest at night, big snowflakes, cute cartoon style",
+      "little bear cub in pajamas looking out a frosty window at a sleigh with reindeer flying in the night sky, cute cartoon style",
+      "big sack full of wrapped presents lying in deep snow between pine trees, falling snowflakes, cute cartoon style",
+      "papa bear holding a lantern and little bear cub in boots and scarf stepping out into the snowy night, cute cartoon style",
+      "papa bear and little bear cub finding a big sack of wrapped presents under a tall pine tree, lantern glowing, cute cartoon style",
+      "excited little bear cub holding up a wrapped present with a name tag, sack of gifts beside him, cute cartoon style",
+      "cute bunny, cute fox and cute owl running through the snow toward a little bear cub with a sack of presents, cute cartoon style",
+      "cute owl drawing a simple treasure map of a forest on paper while a bear cub, bunny and fox watch, cute cartoon style",
+      "wooden sled piled high with wrapped presents, cute bunny sitting on top, little bear cub pulling the rope, cute cartoon style",
+      "happy squirrel family peeking out of a hole in a big oak tree receiving a present from a little bear cub, cute cartoon style",
+      "cute beaver family at their log lodge by a frozen river receiving presents from a bear cub and a fox, cute cartoon style",
+      "little bear cub, cute bunny and cute fox holding paws crossing a small snowy wooden bridge, cute cartoon style",
+      "old badger with a cardigan smiling at his door while a bear cub, bunny, fox and owl sing a carol, cute cartoon style",
+      "cute hedgehog babies opening tiny presents with little bows inside a cozy burrow, bear cub watching, cute cartoon style",
+      "Santa's sleigh with reindeer landing in a snowy forest clearing, bear cub and friends looking up in surprise, cute cartoon style",
+      "jolly Santa Claus kneeling and smiling at a little bear cub, bunny, fox and owl in the snow, reindeer behind, cute cartoon style",
+      "Santa Claus giving a small bell to a happy little bear cub in a snowy clearing, cute cartoon style",
+      "Christmas party at a log cabin with a bear family, squirrels, beavers, badger, hedgehogs, bunny, fox and owl, cute cartoon style",
+      "little bear cub hugging his friends bunny, fox and owl in front of a decorated Christmas tree, cute cartoon style",
+      "little bear cub sleeping in a cozy bed holding a small bell, moon and stars outside the window, cute cartoon style"
+    ]
+  },
+  "christmas_bears_capa": {
+    "name": "Cozy Christmas Bears (capa)",
+    "variacoes": false,
+    "prompts": [
+      "cute cartoon bear cub wearing a striped scarf and bobble hat hugging a big wrapped present in front of a decorated Christmas tree, centered, big character, cute cartoon style",
+      "cute cartoon bear cub wearing a striped scarf and bobble hat with a bunny, a fox and an owl, snowy pine forest, Christmas, centered composition, cute cartoon style",
+      "cute cartoon bear cub wearing a striped scarf pulling a wooden sled full of presents in the snow, Christmas, big character, centered, cute cartoon style",
+      "cute cartoon bear family by a decorated Christmas tree with presents, cozy, centered composition, cute cartoon style"
+    ]
   }
 }

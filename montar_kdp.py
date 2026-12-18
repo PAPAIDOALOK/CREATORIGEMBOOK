@@ -195,7 +195,8 @@ def pagina_desenho_livre(c):
 
 def montar_miolo(h: dict, paginas: Path, saida: Path, ano: int) -> int:
     registrar_fontes()
-    c = canvas.Canvas(str(saida), pagesize=(LARGURA, ALTURA))
+    # fonte inicial embutida: a KDP exige todas as fontes embutidas (o padrão Helvetica não vem embutido)
+    c = canvas.Canvas(str(saida), pagesize=(LARGURA, ALTURA), initialFontName="Texto")
     c.setTitle(f"{h['titulo']} - interior")
     c.setAuthor(h["autor"])
     total = 0
@@ -293,7 +294,7 @@ def montar_capa(h: dict, arte: Path, miniaturas: list, num_paginas: int, saida: 
     lombada = num_paginas * ESPESSURA_PAGINA * inch
     W = SANGRIA + LARGURA + lombada + LARGURA + SANGRIA
     H = SANGRIA + ALTURA + SANGRIA
-    c = canvas.Canvas(str(saida), pagesize=(W, H))
+    c = canvas.Canvas(str(saida), pagesize=(W, H), initialFontName="Texto")
     c.setTitle(f"{h['titulo']} - cover")
     c.setAuthor(h["autor"])
     x_frente = SANGRIA + LARGURA + lombada  # onde começa a capa (frente)
@@ -343,7 +344,7 @@ def montar_capa(h: dict, arte: Path, miniaturas: list, num_paginas: int, saida: 
     c.drawCentredString(cx, SANGRIA + 0.93 * inch, h["subtitulo"])
     c.setFont("TextoForte", 16)
     c.setFillColor(CREME)
-    c.drawCentredString(cx, SANGRIA + 0.36 * inch, h["autor"])
+    c.drawCentredString(cx, SANGRIA + 0.42 * inch, h["autor"])  # texto a mais de 0,25 pol do corte
 
     # ---------- contracapa
     bx = SANGRIA + LARGURA / 2
@@ -358,7 +359,7 @@ def montar_capa(h: dict, arte: Path, miniaturas: list, num_paginas: int, saida: 
              "and Olive the Owl, Pip sets off to deliver every gift before morning.")
     y = texto_centralizado(c, blurb, "Texto", 15, bx, topo - 1.85 * inch, larg_txt, 1.45)
     itens = ["30 story scenes to read and color", "A cozy story about kindness and giving",
-             "Large 8.5 x 11 in pages with thick, easy lines", "Perfect Christmas gift for ages 4-8"]
+             "Large 8.5 x 11 in pages with clear line art", "Perfect Christmas gift for ages 4-8"]
     y -= 8
     c.setFont("TextoForte", 15)
     for item in itens:

@@ -23,6 +23,8 @@ from pathlib import Path
 logger = logging.getLogger("nuvem")
 
 SEMENTE_BASE = 20261217
+COLORIDO = (", colorful children's picture book illustration, soft warm Christmas colors, cozy lighting, "
+            "cute, high quality, no text")
 
 
 def partes(paginas: int, por_parte: int) -> list[int]:
@@ -51,11 +53,22 @@ def gerar(tema: str, paginas: int, parte: int, por_parte: int, saida: Path, meto
     if tema not in cbg.THEMES:
         raise ValueError(f"Tema desconhecido: {tema}")
     prompts = cbg.THEMES[tema]["prompts"]
+    colorido = bool(cbg.THEMES[tema].get("colorido"))  # arte colorida (capa): sem estilo de colorir e sem traço
+    if colorido:
+        import os
+        os.environ["CREATORIGEMBOOK_SEM_ESTILO"] = "1"
     # livro com história: cada página tem o seu pedido exato, sem variações sorteadas
     variacoes = cbg.PROMPT_VARIATIONS if cbg.THEMES[tema].get("variacoes", True) else [""]
     gen = gerador or cbg.ColoringBookGenerator(output_dir=str(saida), backend=backend, force_lineart=True,
                                                lineart_method=metodo)
     desenhar = gen.generate_image_cloudflare if backend == "cloudflare" else gen.generate_image_local
+    if colorido and backend != "cloudflare" and gerador is None:
+        def desenhar(pedido, semente=None):
+            try:
+                return cbg._gerador_local().gerar(pedido + COLORIDO, semente=semente)[0]
+            except Exception as e:  # noqa: BLE001 - perde só esta página
+                logger.error(f"  Erro no gerador local: {e}")
+                return None
     saida.mkdir(parents=True, exist_ok=True)
     relatorio = {"parte": parte, "paginas": []}
     for i in paginas_da_parte(paginas, parte, por_parte):
@@ -65,7 +78,8 @@ def gerar(tema: str, paginas: int, parte: int, por_parte: int, saida: Path, meto
         item = {"pagina": i + 1, "pedido": pedido, "semente": SEMENTE_BASE + i}
         if bruta:
             (saida / f"bruta_{i + 1:03d}.png").write_bytes(bruta)
-            (saida / f"page_{i + 1:03d}.png").write_bytes(gen._post_process_image(bruta))
+            final = bruta if colorido else gen._post_process_image(bruta)
+            (saida / f"page_{i + 1:03d}.png").write_bytes(final)
             item["ok"] = True
         else:
             item["ok"] = False

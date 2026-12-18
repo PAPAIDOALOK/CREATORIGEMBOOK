@@ -279,5 +279,16 @@
       "cute cartoon bear cub wearing a striped scarf pulling a wooden sled full of presents in the snow, Christmas, big character, centered, cute cartoon style",
       "cute cartoon bear family by a decorated Christmas tree with presents, cozy, centered composition, cute cartoon style"
     ]
+  },
+  "christmas_bears_capa_cor": {
+    "name": "Cozy Christmas Bears (capa colorida)",
+    "variacoes": false,
+    "colorido": true,
+    "prompts": [
+      "cute cartoon bear cub wearing a striped scarf and bobble hat hugging a big wrapped present in front of a decorated Christmas tree, centered, big character",
+      "cute cartoon bear cub wearing a striped scarf and bobble hat with a bunny, a fox and an owl, snowy pine forest, Christmas, centered composition",
+      "cute cartoon bear cub wearing a striped scarf pulling a wooden sled full of presents in the snow, Christmas, big character, centered",
+      "cute cartoon bear family by a decorated Christmas tree with presents, cozy, centered composition"
+    ]
   }
 }

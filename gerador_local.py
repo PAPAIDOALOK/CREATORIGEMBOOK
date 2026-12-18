@@ -153,7 +153,11 @@ def _caminho_lora() -> str:
 
 
 def _aplicar_lora(pipe: Any) -> bool:
-    """Liga o estilo livro de colorir. Sem a LoRA baixada (instalação antiga), gera assim mesmo e avisa."""
+    """Liga o estilo livro de colorir. Sem a LoRA baixada (instalação antiga), gera assim mesmo e avisa.
+    Com CREATORIGEMBOOK_SEM_ESTILO=1 (arte colorida, como a da capa) não liga."""
+    if os.environ.get("CREATORIGEMBOOK_SEM_ESTILO") == "1":
+        logger.info("  Sem o estilo livro de colorir (arte colorida)")
+        return False
     try:
         caminho = _caminho_lora()
     except Exception:  # noqa: BLE001 - arquivo ainda não baixado

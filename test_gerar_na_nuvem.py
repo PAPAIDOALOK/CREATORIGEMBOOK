@@ -62,3 +62,15 @@ def test_gerar_pela_cloudflare(tmp_path):
     falso = CloudflareFalso()
     r = nv.gerar("cute_heroes", 2, 0, 2, tmp_path / "p", gerador=falso, backend="cloudflare")
     assert [p["ok"] for p in r["paginas"]] == [True, True] and falso.sementes == [nv.SEMENTE_BASE, nv.SEMENTE_BASE + 1]
+
+
+def test_tema_colorido_nao_vira_traco(tmp_path, monkeypatch):
+    import coloring_book_generator as cbg
+    monkeypatch.setitem(cbg.THEMES, "capa_teste", {"name": "t", "variacoes": False, "colorido": True,
+                                                   "prompts": ["bear"]})
+    monkeypatch.setenv("CREATORIGEMBOOK_SEM_ESTILO", "0")  # o monkeypatch apaga a variável no fim do teste
+    falso = GeradorFalso()
+    nv.gerar("capa_teste", 1, 0, 1, tmp_path / "p", gerador=falso)
+    import os
+    assert os.environ.get("CREATORIGEMBOOK_SEM_ESTILO") == "1"
+    assert (tmp_path / "p" / "page_001.png").read_bytes() == (tmp_path / "p" / "bruta_001.png").read_bytes()
